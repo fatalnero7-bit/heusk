@@ -18,6 +18,24 @@ HALLUCINATIONS = re.compile(
     r"thanks? for watching|subscribe to|transcribed by|^\W*(merci|thank you)\W*$", re.I)
 
 
+FR_WORDS = set("le la les un une des de du et est je tu il moi pour sur dans mon ma mes quête cherche trouve ouvre "
+               "lis qui que avec pas au aux ce cette niveau".split())
+EN_WORDS = set("the a an of and is i you it me for on in my find search open read with to what how level "
+               "quest guide video".split())
+
+
+def text_language(text: str, fallback: str) -> str:
+    """Label shown to the user: from the words actually recognised (Whisper is told
+    'French unless clearly English', so its own language can be wrong for English text)."""
+    ws = [w.strip(".,!?;:'\"").lower() for w in text.split()]
+    fr, en = sum(w in FR_WORDS for w in ws), sum(w in EN_WORDS for w in ws)
+    if en > fr:
+        return "en"
+    if fr > en:
+        return "fr"
+    return fallback
+
+
 class Transcriber:
     def __init__(self):
         self.model = None
@@ -69,4 +87,5 @@ class Transcriber:
             if HALLUCINATIONS.search(s.text):
                 continue
             kept.append(s.text.strip())
-        return " ".join(kept).strip(), lang
+        text = " ".join(kept).strip()
+        return text, text_language(text, lang)

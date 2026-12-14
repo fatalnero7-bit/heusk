@@ -1181,3 +1181,8 @@ Both stages are complete and tested by the user. Repository: fatalnero7-bit/heus
 - Preference profile: off by default; "retiens que…" + spoken "oui" confirmation; DPAPI-encrypted; view, edit and delete in Settings > Privacy & context; never touched by Clear session.
 - Optional local AI: Settings > Local AI > Download and install (llama.cpp b13171 CPU build + Qwen3.5-4B Q4_K_M + vision projector, about 3.5 GB, checksums); llama-server hidden on 127.0.0.1, 8 threads, CPUs 16-31, killed with Heusk (Windows job object); kept loaded when enabled; used only when the rules fail, with a forced JSON schema. Tested in CI with the real llama.cpp build and a tiny model.
 - Stage 4 shows what was understood ("Understood: Google search …"); carrying it out is Stage 5.
+
+### Stage 4 user tests and fixes (0.4.1-0.4.2)
+- User tests: rules and local AI both work; local AI ready in about 2 s, a fallback answer takes about 4 s.
+- Fixes: two commands in one sentence ("cherche talent paladin et ouvre le lien 2") are split on et/puis/and/then before a command verb and carried out in order; "trouve moins…" right after a search verb is read as "trouve-moi…" (frequent Whisper confusion); video wording ("une vidéo pour/qui explique…") is removed from the search text (video is a flag); the local AI keeps the user's language and words, never translates or adds words; the "Heard (FR/EN)" label follows the words actually recognised.
+- Stable point: branch stable-0.4.0 (code) + release v0.4.0 (installer), kept unchanged.

@@ -176,3 +176,10 @@ def test_wake_tail_is_skipped(monkeypatch):
     assert res == "timeout"                                               # only the tail: no command
     res, e = run([0.9] * 40 + [0.0] * 40)
     assert res == "done" and e.trim == 0                                  # one breath: tail is the command
+
+
+def test_language_label():
+    from heusk.speech.whisper import text_language
+    assert text_language("Find me a guide for mining route level 300", "fr") == "en"
+    assert text_language("Cherche la deuxième quête sur mon écran", "en") == "fr"
+    assert text_language("Paladin AoE", "fr") == "fr"
