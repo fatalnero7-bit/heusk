@@ -101,3 +101,24 @@ def test_whisper_pipeline_cpu(monkeypatch):
     assert t.load("cpu") == "cpu"
     text, lang = t.transcribe(tts("Search the second quest on my screen."), ["quest", "wow forever"])
     assert lang == "en" and "quest" in text.lower()
+
+
+def test_hallucination_filter():
+    from heusk.speech.whisper import HALLUCINATIONS
+    for t in ["Sous-titrage Société Radio-Canada", "Merci d'avoir regardé !", "Thanks for watching.", "Merci."]:
+        assert HALLUCINATIONS.search(t)
+    for t in ["cherche la 2e quête sur mon écran", "merci de chercher la quête", "search the last quest"]:
+        assert not HALLUCINATIONS.search(t)
+
+
+@windows
+def test_wake_word_alone_is_not_a_command():
+    """Silence after activation must end as 'timeout', never as a command."""
+    from heusk.audio.vad import CommandEndpoint
+    e = CommandEndpoint(start_timeout=3)
+    res = None
+    for _ in range(60):
+        res = e.feed(np.zeros(1280, np.float32))
+        if res:
+            break
+    assert res == "timeout" and e.speech_seconds == 0

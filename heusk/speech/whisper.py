@@ -4,6 +4,7 @@ Language is detected per command, restricted to French and English."""
 import gc
 import logging
 import os
+import re
 import time
 
 import numpy as np
@@ -11,6 +12,10 @@ import numpy as np
 from . import components
 
 log = logging.getLogger("heusk.whisper")
+# Phrases Whisper is known to invent on silence or noise (from its subtitle training data).
+HALLUCINATIONS = re.compile(
+    r"sous-?titr|soci[ée]t[ée] radio-canada|amara\.org|merci d'avoir regard|abonnez-vous|"
+    r"thanks? for watching|subscribe to|transcribed by|^\W*(merci|thank you)\W*$", re.I)
 
 
 class Transcriber:
@@ -54,8 +59,14 @@ class Transcriber:
         x = audio.astype(np.float32) / 32768.0
         _, _, probs = self.model.detect_language(audio=x)
         p = dict(probs)
-        lang = "fr" if p.get("fr", 0) >= p.get("en", 0) else "en"
+        lang = "en" if p.get("en", 0) > 2 * p.get("fr", 0) else "fr"  # French unless clearly English
         segs, _ = self.model.transcribe(x, language=lang, beam_size=5, hotwords=" ".join(hotwords) or None,
                                         condition_on_previous_text=False, without_timestamps=True, vad_filter=False)
-        text = " ".join(s.text.strip() for s in segs).strip()
-        return text, lang
+        kept = []
+        for s in segs:
+            if s.no_speech_prob > 0.6 or s.avg_logprob < -1.0:  # Whisper itself is not confident
+                continue
+            if HALLUCINATIONS.search(s.text):
+                continue
+            kept.append(s.text.strip())
+        return " ".join(kept).strip(), lang

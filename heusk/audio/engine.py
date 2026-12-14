@@ -6,7 +6,6 @@ import logging
 import re
 import threading
 import time
-from collections import deque
 
 import numpy as np
 from PySide6.QtCore import QObject, Signal
@@ -21,7 +20,6 @@ from .capture import MicStream
 from .vad import CommandEndpoint
 
 log = logging.getLogger("heusk.voice")
-PREROLL_CHUNKS = 5  # 0.4 s kept before a wake-word activation
 WAKE_PREFIX = re.compile(r"^\W*(h?ey|hé|et|é)?\W*jarvis\W*", re.I)
 
 
@@ -73,7 +71,6 @@ class VoiceEngine(QObject):
         self.source = None
         self.busy = False
         self.last_audio = None
-        self.preroll = deque(maxlen=PREROLL_CHUNKS)
         self._lock = threading.Lock()
         self._wake.connect(lambda: self.activate("wake"))
         self._endpoint.connect(self._on_endpoint)
@@ -142,7 +139,6 @@ class VoiceEngine(QObject):
             if r:
                 self._endpoint.emit(r)
             return
-        self.preroll.append(chunk)
         with self._lock:
             det = self.detector
         if det is None:
@@ -173,10 +169,7 @@ class VoiceEngine(QObject):
         if self.settings.get("shortcut", "sounds"):
             sounds.play("start", self.settings.get("shortcut", "sound_volume"))
         self.endpoint = CommandEndpoint(start_timeout=self.settings.get("shortcut", "start_timeout_s"))
-        pre = list(self.preroll) if source == "wake" else []
-        self.recording = pre
-        if pre:
-            self.endpoint.feed(np.concatenate(pre).astype(np.float32) / 32768)
+        self.recording = []  # the command starts after the wake word, never before
         self.state.emit(State.LISTENING, "Listening…")
 
     def cancel(self, silent: bool = False):
@@ -194,7 +187,10 @@ class VoiceEngine(QObject):
         if self.recording is None:
             return
         audio = np.concatenate(self.recording) if self.recording else np.zeros(0, np.int16)
+        speech_s = self.endpoint.speech_seconds
         self.recording, self.endpoint = None, None
+        if result == "done" and speech_s < 0.3:  # a click or a breath, not a command
+            result = "timeout"
         if self.settings.get("shortcut", "sounds"):
             sounds.play("end", self.settings.get("shortcut", "sound_volume"))
         if result == "timeout":
@@ -237,7 +233,7 @@ class VoiceEngine(QObject):
         if not text:
             if self.source == "wake":
                 self.stats.false += 1
-            self.state.emit(State.STANDBY, "Nothing recognised.")
+            self.state.emit(State.STANDBY, "Nothing recognised (no clear speech).")
             return
         corrected = self.vocab.correct(text)
         log.info("command recognised (%s, %d chars)", lang, len(corrected))

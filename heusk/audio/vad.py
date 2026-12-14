@@ -59,12 +59,14 @@ class CommandEndpoint:
         self.speech_started = False
         self.last_speech = 0.0
         self.hits = 0
+        self.speech_seconds = 0.0
 
     def feed(self, audio16k: np.ndarray) -> str | None:
         for p in self.vad.feed(audio16k):
             self.t += WIN / 16000
             if p >= self.thr:
                 self.hits += 1
+                self.speech_seconds += WIN / 16000
                 if self.hits >= 2:  # 64 ms of speech, ignores clicks
                     self.speech_started = True
                 self.last_speech = self.t
