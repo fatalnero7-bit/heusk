@@ -1,1 +1,1 @@
-Heusk 0.4.0: understands commands (French/English rules, optional local AI fallback), session context with follow-ups and clarification questions, optional preference profile. Commands are carried out from Stage 5.
+Heusk 0.4.1: two commands in one sentence; "trouve moins" heard as "trouve-moi"; video wording removed from searches; local AI keeps your words (no translation).

@@ -45,8 +45,12 @@ Intents:
 - read_screen: mode "read" = read the text, "analyse" = describe the screen.
 - clear_session, cancel, help. unknown: anything else.
 video = true if the user wants a video. followup = true if it refers to the previous request ("aussi", "ça", "too").
+Rules for query: keep the user's own language and words (French stays French). Never translate. Never add words
+(no "guide", "video", "wow" unless the user said them). Remove only the request wording ("trouve-moi", "j'ai besoin de",
+"une vidéo qui explique comment") and politeness.
 Examples:
 "dis-moi où se trouve le maître de vol de Fossoyeuse" -> {"intent":"web_search","query":"maître de vol Fossoyeuse",...}
+"j'ai besoin d'une vidéo qui explique comment farm en paladin tank de niveau 50 en AoE" -> {"intent":"web_search","query":"farm en paladin tank de niveau 50 en AoE","video":true,...}
 "je voudrais voir la quatrième quête de la liste" -> {"intent":"quest_search","index":4,...}
 "montre-moi ce site, wowhead" -> {"intent":"open_site","site":"wowhead.com",...}"""
 

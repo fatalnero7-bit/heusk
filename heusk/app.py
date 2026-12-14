@@ -189,7 +189,8 @@ class HeuskApp(QObject):
         self.states.set(State.PROCESSING, "Understanding…")
         def work():
             with self._brain_lock:  # one command at a time
-                self.brain_done.emit(self.brain.handle(text))
+                for outcome in self.brain.handle_all(text):
+                    self.brain_done.emit(outcome)
         threading.Thread(target=work, daemon=True).start()
 
     def _show_outcome(self, o):

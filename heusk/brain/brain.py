@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from .command import Command
 from .context import ContextManager
-from .interpreter import interpret
+from .interpreter import interpret, split_commands, strip_video_phrase
 from .preferences import PreferenceStore
 
 log = logging.getLogger("heusk.brain")
@@ -49,7 +49,15 @@ class Brain:
             cmd = self.llm.interpret(text)
             if cmd:
                 log.info("command understood by the local AI (%s)", cmd.intent)
+                if cmd.intent == "web_search" and cmd.query:
+                    cmd.query = strip_video_phrase(cmd.query) or None
+                    cmd.followup = cmd.followup or cmd.query is None
         return cmd
+
+    def handle_all(self, text: str) -> list[Outcome]:
+        """Several commands in one sentence are carried out in order."""
+        parts = split_commands(text)
+        return [self.handle(p) for p in parts] if len(parts) > 1 else [self.handle(text)]
 
     def handle(self, text: str) -> Outcome:
         cmd = self.understand(text)

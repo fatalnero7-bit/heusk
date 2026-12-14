@@ -36,6 +36,11 @@ CASES = [
     ("find me a video of the Molten Core route", "web_search", {"video": True}),
     ("google world boss timers", "web_search", {"query": "world boss timers"}),
     ("trouve moi une vidéo aussi", "web_search", {"video": True, "followup": True, "query": None}),
+    ("Trouve moins de vidéos aussi", "web_search", {"video": True, "followup": True, "query": None}),
+    ("Trouve moi une vidéo pour Paladin Tank Farm AoE", "web_search", {"video": True, "query": "Paladin Tank Farm AoE"}),
+    ("cherche une vidéo qui explique le farm de minerai", "web_search", {"video": True, "query": "le farm de minerai"}),
+    ("find me a video of the Molten Core route", "web_search", {"video": True, "query": "the Molten Core route"}),
+    ("trouve moins cher un sac de 16", "web_search", {"query": "cher un sac de 16"}),
     ("Find me a video too.", "web_search", {"video": True, "followup": True, "query": None}),
     ("cherche une vidéo de ça", "web_search", {"video": True, "followup": True}),
     ("cherche les mécaniques du boss stp", "web_search", {"query": "les mécaniques du boss"}),
@@ -91,3 +96,20 @@ def test_interpreter(text, intent, fields):
 @pytest.mark.parametrize("text", ["bonjour", "il fait beau aujourd'hui", "Test !", "", "merci"])
 def test_not_understood(text):
     assert interpret(text) is None
+
+
+def test_split_commands():
+    from heusk.brain.interpreter import split_commands
+    assert split_commands("Cherche talent paladin et ouvre le lien 2") == ["Cherche talent paladin", "ouvre le lien 2"]
+    assert split_commands("search frost mage rotation and then open link 1") == ["search frost mage rotation", "open link 1"]
+    assert split_commands("cherche talent paladin et prêtre") == ["cherche talent paladin et prêtre"]
+    assert split_commands("lis mon écran puis efface la session") == ["lis mon écran", "efface la session"]
+
+
+def test_compound_command_runs_both(tmp_path):
+    from heusk.brain.brain import Brain
+    from heusk.brain.preferences import PreferenceStore
+    from heusk.core.settings import Settings
+    b = Brain(Settings(tmp_path / "s.json"), prefs=PreferenceStore(tmp_path / "p", lambda x: x, lambda x: x))
+    out = b.handle_all("Cherche talent paladin et ouvre le lien 2")
+    assert [o.action for o in out] == [("google", "talent paladin", False, None), ("firefox_link", 2)]

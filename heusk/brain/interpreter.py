@@ -28,6 +28,30 @@ SITES = {"wowhead": "wowhead.com", "youtube": "youtube.com", "reddit": "reddit.c
 DOMAIN = re.compile(r"\b([a-z0-9-]+(\.[a-z0-9-]+)*\.(com|fr|net|org|io|gg|tv|eu|info|de|co\.uk))\b")
 
 
+VIDEO_LEAD = re.compile(
+    r"^(?:(?:une?|des|la|les|a|an|the|some)\s+)?vid[ée]os?\b(?:\s+(?:qui\s+(?:explique|montre)|that\s+(?:explains|shows)|"
+    r"de|du|des|d'|d’|pour|sur|about|of|for|on|showing|explaining))?\s*", re.I)
+SPLIT = re.compile(r"\s*,?\s+(?:et puis|and then|puis|then|et|and)\s+(?=(?:ouvre|ouvrir|open|cherche|recherche|trouve|search|"
+                   r"find|lis|read|analyse|analyze|va sur|go to|lance|efface)\b)", re.I)
+
+
+def strip_video_phrase(q: str) -> str:
+    """'une vidéo pour Paladin Tank Farm AoE' -> 'Paladin Tank Farm AoE' (video is a flag, not search text)."""
+    return VIDEO_LEAD.sub("", q.strip()).strip(" ,.!?")
+
+
+def split_commands(text: str) -> list[str]:
+    """'Cherche talent paladin et ouvre le lien 2' -> two commands. Only splits when a
+    command verb follows the 'et' ('cherche talent paladin et prêtre' stays one)."""
+    t = unicodedata.normalize("NFC", text)
+    parts, start = [], 0
+    for m in SPLIT.finditer(strip_accents(t)):
+        parts.append(t[start:m.start()])
+        start = m.end()
+    parts.append(t[start:])
+    return [p.strip() for p in parts if p.strip()]
+
+
 def _original_span(text: str, norm_words: list[str]) -> str:
     """The original spelling (accents, hyphens, capitals) of a run of normalised words."""
     text = unicodedata.normalize("NFC", text)
@@ -132,11 +156,11 @@ def interpret(text: str) -> Command | None:
     vi = next((i for i, w in enumerate(ws) if w in SEARCH_VERBS or (w == "look" and i + 1 < len(ws) and ws[i + 1] == "up")), None)
     if vi is not None and vi <= 2:
         k = vi + (2 if ws[vi] == "look" else 1)
-        while k < len(ws) and ws[k] in ME:
+        while k < len(ws) and (ws[k] in ME or (k == vi + 1 and ws[k] == "moins")):  # Whisper: "trouve-moi" -> "trouve moins"
             k += 1
         if k < len(ws) and ws[k] in ("sur", "on") and k + 1 < len(ws) and ws[k + 1] == "google":
             k += 2
-        q = FILLER_END.sub("", original_tail(text, k)).strip(" ,.!?")
+        q = strip_video_phrase(FILLER_END.sub("", original_tail(text, k)).strip(" ,.!?"))
         content = [w for w in norm(q).split() if w not in REF_WORDS]
         if not content:  # "trouve-moi une vidéo aussi": same subject as the current task
             return Command("web_search", video=video, followup=True)
