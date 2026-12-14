@@ -50,9 +50,12 @@ class CommandEndpoint:
     """Decides when a command starts and ends.
     - no speech within `start_timeout` seconds -> 'timeout'
     - speech, then `silence` seconds without speech -> 'done'
-    - `max_len` seconds of recording -> 'done'"""
+    - `max_len` seconds of recording -> 'done'
+    Speech already going on when listening starts is the end of the wake word
+    ("…vis"): if it stops within `tail` seconds it is skipped (and trimmed from the
+    audio); if it goes on longer, it is the command itself ("ey Jarvis cherche…")."""
 
-    def __init__(self, start_timeout=3.0, silence=0.7, max_len=15.0, threshold=0.5):
+    def __init__(self, start_timeout=3.0, silence=0.7, max_len=15.0, threshold=0.5, tail=0.6):
         self.vad = StreamingVAD()
         self.start_timeout, self.silence, self.max_len, self.thr = start_timeout, silence, max_len, threshold
         self.t = 0.0
@@ -60,10 +63,34 @@ class CommandEndpoint:
         self.last_speech = 0.0
         self.hits = 0
         self.speech_seconds = 0.0
+        self.tail = tail
+        self.leading = None      # None: undecided, True: inside the wake-word tail, False: armed
+        self.lead_speech = 0.0
+        self.lead_silence = 0.0
+        self.armed_at = 0.0
+        self.trim = 0            # samples to drop from the start of the recording
 
     def feed(self, audio16k: np.ndarray) -> str | None:
         for p in self.vad.feed(audio16k):
             self.t += WIN / 16000
+            if self.leading is None:
+                self.leading = p >= self.thr
+            if self.leading:
+                if p >= self.thr:
+                    self.lead_speech += WIN / 16000
+                    self.lead_silence = 0.0
+                    if self.lead_speech > self.tail:  # long: this is the command itself
+                        self.leading = False
+                        self.speech_started = True
+                        self.speech_seconds = self.lead_speech
+                        self.last_speech = self.t
+                else:
+                    self.lead_silence += WIN / 16000
+                    if self.lead_silence >= 0.16:  # the wake-word tail is over
+                        self.leading = False
+                        self.armed_at = self.t
+                        self.trim = int(self.t * 16000)
+                continue
             if p >= self.thr:
                 self.hits += 1
                 self.speech_seconds += WIN / 16000
@@ -72,7 +99,7 @@ class CommandEndpoint:
                 self.last_speech = self.t
             else:
                 self.hits = 0
-            if not self.speech_started and self.t >= self.start_timeout:
+            if not self.speech_started and self.t - self.armed_at >= self.start_timeout:
                 return "timeout"
             if self.speech_started and (self.t - self.last_speech >= self.silence or self.t >= self.max_len):
                 return "done"

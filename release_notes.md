@@ -1,1 +1,1 @@
-Heusk 0.3.2: fixes phantom re-activations and missed wake words (the detector now always hears the microphone); wake-word scores written to the log (numbers only).
+Heusk 0.3.3: the end of "Jarvis" no longer cancels listening (no more saying the wake word twice); retry allowed immediately after an empty activation.

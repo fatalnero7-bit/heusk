@@ -177,7 +177,8 @@ class VoiceEngine(QObject):
                 self._attempt = None
 
     def _quiet_period(self):
-        """The ignore period starts when listening ends."""
+        """After a real command, the ignore period starts when it ends. Not after a
+        cancelled or empty activation, so the user can retry at once."""
         det = self.detector
         if det:
             det.last = time.monotonic()
@@ -206,7 +207,6 @@ class VoiceEngine(QObject):
         was_listening = self.recording is not None
         self.recording, self.endpoint = None, None
         self.busy = False
-        self._quiet_period()
         if was_listening and self.source == "wake":
             self.stats.false += 1
         if not silent:
@@ -216,13 +216,13 @@ class VoiceEngine(QObject):
         if self.recording is None:
             return
         audio = np.concatenate(self.recording) if self.recording else np.zeros(0, np.int16)
-        speech_s = self.endpoint.speech_seconds
+        speech_s, trim = self.endpoint.speech_seconds, self.endpoint.trim
+        audio = audio[trim:]  # drop the end of the wake word
         self.recording, self.endpoint = None, None
         if result == "done" and speech_s < 0.3:  # a click or a breath, not a command
             result = "timeout"
         if self.settings.get("shortcut", "sounds"):
             sounds.play("end", self.settings.get("shortcut", "sound_volume"))
-        self._quiet_period()
         if result == "timeout":
             self.busy = False
             if self.source == "wake":

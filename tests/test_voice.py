@@ -145,3 +145,34 @@ def test_detector_keeps_listening_while_recording(monkeypatch):
     for _ in range(5):
         eng._on_chunk(np.zeros(1280, np.int16))
     assert len(seen) == 5 and len(eng.recording) == 5
+
+
+def test_wake_tail_is_skipped(monkeypatch):
+    from heusk.audio import vad
+
+    class FakeVAD:
+        def __init__(self):
+            self.queue = []
+
+        def feed(self, a):
+            out, self.queue = self.queue, []
+            return out
+
+    def run(probs):
+        monkeypatch.setattr(vad, "StreamingVAD", FakeVAD)
+        e = vad.CommandEndpoint(start_timeout=3)
+        res = None
+        for p in probs:
+            e.vad.queue = [p]
+            res = e.feed(np.zeros(1, np.float32))
+            if res:
+                break
+        return res, e
+
+    tail, sil, speech = [0.9] * 8, [0.0] * 10, [0.9] * 30  # 0.26 s "…vis", 0.32 s pause, ~1 s command
+    res, e = run(tail + sil + speech + [0.0] * 40)
+    assert res == "done" and e.trim > 0 and e.speech_seconds > 0.5        # tail skipped, command kept
+    res, e = run(tail + [0.0] * 120)
+    assert res == "timeout"                                               # only the tail: no command
+    res, e = run([0.9] * 40 + [0.0] * 40)
+    assert res == "done" and e.trim == 0                                  # one breath: tail is the command
