@@ -1,0 +1,91 @@
+"""Application settings: one JSON file in %APPDATA%\\Heusk.
+Unknown keys are ignored, missing keys get defaults, a corrupt file is set
+aside and replaced by defaults (never a crash)."""
+import json
+import logging
+import os
+from copy import deepcopy
+from pathlib import Path
+
+from . import paths
+
+log = logging.getLogger("heusk.settings")
+
+DEFAULTS: dict = {
+    "general": {
+        "start_with_windows": False,
+        "visibility": "activation",  # always | activation | background
+        "monitor": "second",  # second | primary
+        "window_width": 420,
+        "hide_after_seconds": 8,
+    },
+    "microphone": {"device": "default", "noise_suppression": True, "engine": "rnnoise", "strength": 70},
+    "wake_word": {"mode": "B", "base_gate": 0.1, "filter_threshold": 0.5, "ignore_seconds": 2.0},
+    "local_ai": {"enabled": False, "context_tokens": 8192},
+    "shortcut": {"hotkey": "Ctrl+Alt+T", "start_timeout_s": 3.0, "sounds": True},
+    "speech": {"device": "gpu"},
+    "search": {"firefox_path": ""},
+    "privacy": {"session_context": True, "inactivity_minutes": 30, "preferences_enabled": False},
+    "updates": {"check_at_startup": True, "check_daily": False},
+    "logs": {"max_files": 5},
+}
+
+# Settings that may appear in a debug report (no paths, no device names).
+REPORTABLE = {
+    "general": ["start_with_windows", "visibility", "monitor", "window_width"],
+    "microphone": ["noise_suppression", "engine", "strength"],
+    "wake_word": ["mode", "base_gate", "filter_threshold", "ignore_seconds"],
+    "local_ai": ["enabled", "context_tokens"],
+    "shortcut": ["start_timeout_s", "sounds"],
+    "speech": ["device"],
+    "privacy": ["session_context", "inactivity_minutes", "preferences_enabled"],
+    "updates": ["check_at_startup", "check_daily"],
+}
+
+
+def _merge(defaults: dict, loaded: dict) -> dict:
+    out = deepcopy(defaults)
+    for section, values in defaults.items():
+        got = loaded.get(section)
+        if not isinstance(got, dict):
+            continue
+        for key, default in values.items():
+            if key in got and type(got[key]) is type(default) or (
+                key in got and isinstance(default, float) and isinstance(got[key], int)
+            ):
+                out[section][key] = got[key]
+    return out
+
+
+class Settings:
+    def __init__(self, path: Path | None = None):
+        self.path = path or (paths.config_dir() / "settings.json")
+        self.data = self._load()
+
+    def _load(self) -> dict:
+        if not self.path.exists():
+            return deepcopy(DEFAULTS)
+        try:
+            return _merge(DEFAULTS, json.loads(self.path.read_text("utf-8")))
+        except (ValueError, OSError):
+            bad = self.path.with_suffix(".corrupt.json")
+            try:
+                os.replace(self.path, bad)
+            except OSError:
+                pass
+            log.warning("settings file unreadable, defaults restored")
+            return deepcopy(DEFAULTS)
+
+    def get(self, section: str, key: str):
+        return self.data[section][key]
+
+    def set(self, section: str, key: str, value) -> None:
+        self.data[section][key] = value
+
+    def save(self) -> None:
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.data, indent=2), "utf-8")
+        os.replace(tmp, self.path)  # atomic: never a half-written file
+
+    def reportable(self) -> dict:
+        return {s: {k: self.data[s][k] for k in keys} for s, keys in REPORTABLE.items()}

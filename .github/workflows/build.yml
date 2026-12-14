@@ -1,0 +1,60 @@
+name: Build Heusk
+on:
+  push:
+    branches: [main, stage2]
+    paths-ignore: ["stage1_test/**", ".github/workflows/stage1-test.yml", "**.md"]
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Version from release tag
+        if: github.event_name == 'release'
+        run: python tools/set_version.py "${{ github.event.release.tag_name }}"
+      - name: Install
+        run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Unit tests
+        run: python -m pytest -q tests
+      - name: Build executables
+        run: |
+          VER=$(python -c "from heusk.version import __version__; print(__version__)")
+          echo "VER=$VER" >> $GITHUB_ENV
+          pyinstaller --noconfirm --windowed --name HeuskCore --icon assets/heusk.ico --paths . \
+            --add-data "assets;assets" --exclude-module tkinter heusk/__main__.py
+          pyinstaller --noconfirm --onefile --windowed --name Heusk --icon assets/heusk.ico --paths . tools/launcher.py
+          pyinstaller --noconfirm --onefile --windowed --name HeuskUpdater --icon assets/heusk.ico --paths . tools/updater.py
+          pyinstaller --noconfirm --onefile --windowed --name HeuskFocusTest --icon assets/heusk.ico tools/focus_test.py
+          printf "%s" "$VER" > dist/current.txt
+          python -c "import shutil; shutil.make_archive('dist/Heusk-$VER-update', 'zip', 'dist/HeuskCore')"
+      - name: Build installer
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$env:VER" installer\heusk.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Upload test build
+        if: github.event_name != 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Heusk-${{ env.VER }}-test-build
+          path: |
+            dist/Heusk-Setup-*.exe
+            dist/HeuskFocusTest.exe
+      - name: Sign and publish release files
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEUSK_SIGNING_KEY: ${{ secrets.HEUSK_SIGNING_KEY }}
+        run: |
+          if [ -z "$HEUSK_SIGNING_KEY" ]; then echo "::error::Secret HEUSK_SIGNING_KEY is missing (see docs/publishing.md)"; exit 1; fi
+          python tools/sign_update.py "dist/Heusk-$VER-update.zip"
+          gh release upload "${{ github.event.release.tag_name }}" --clobber \
+            "dist/Heusk-Setup-$VER.exe" "dist/Heusk-$VER-update.zip" "dist/Heusk-$VER-update.zip.sig" dist/HeuskFocusTest.exe
