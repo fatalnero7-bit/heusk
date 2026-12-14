@@ -16,7 +16,7 @@ def test_settings_defaults_and_roundtrip(tmp_path):
     st = Settings(tmp_path / "s.json")
     assert st.data == DEFAULTS
     assert st.get("general", "start_with_windows") is False
-    assert st.get("general", "visibility") == "activation"
+    assert st.get("general", "visibility") == "always"
     st.set("general", "window_width", 500)
     st.save()
     assert Settings(tmp_path / "s.json").get("general", "window_width") == 500
@@ -123,3 +123,9 @@ def test_dpapi_roundtrip():
     from heusk.core import secure
     blob = secure.protect(b"secret")
     assert blob != b"secret" and secure.unprotect(blob) == b"secret"
+
+
+def test_old_settings_window_stays_open(tmp_path):
+    p = tmp_path / "s.json"
+    p.write_text(json.dumps({"general": {"visibility": "activation"}}))  # file written by 0.2
+    assert Settings(p).get("general", "visibility") == "always"
