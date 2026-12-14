@@ -14,6 +14,8 @@ ICON = re.compile(r"^\s*(\?|[@©®QOGCo0]\)?|\(?\.\.\.\)?|…)(?=\s)")
 ICON_ONLY = re.compile(r"^\s*(\?|[@©®QOGCo0]\)?|\(?\.\.\.\)?|…)\s*$")
 SUFFIX = re.compile(r"\s*\((?:[ÉE]lite|Elite|Donjon|Dungeon|Raid|Groupe|Group|H[ée]ro[iï]que|Heroic|PvP|JcJ)\)\s*", re.I)
 DASH = re.compile(r"^[\-–—~•]\s*")
+# an objective line whose "-" OCR missed: it has a counter ("1/2", "0 / 5") or says "À rendre" / "Ready to turn in"
+OBJECTIVE = re.compile(r"\d+\s*/\s*\d+|^[ÀA] rendre\b|^Ready to turn in|:\s*$", re.I)
 
 
 @dataclass
@@ -109,7 +111,7 @@ def parse(lines: list[dict], zone_terms: list[str] | None = None, quest_terms: l
             current = [text[start:].strip()]
             state, icon_pending = "title", False
             continue
-        if DASH.match(text):
+        if DASH.match(text) or (state == "title" and OBJECTIVE.search(text)):
             close_title()
             state = "objective"
             continue

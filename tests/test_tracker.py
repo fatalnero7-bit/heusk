@@ -91,3 +91,12 @@ def test_articles_and_names_keep_their_l():
         "La machine volante de Shizzle", "Larion et Muigin", "Le sauvetage de l'expédition", "Les gorilles d'Un'Goro",
         "Un échantillon de Limon..."]
     assert [z.name for z in zones] == ["Cratère d'Un'Goro", "Fossoyeuse"]  # cut-off unknown header dropped
+
+
+def test_objective_without_dash_is_not_part_of_the_title():
+    seen = [("Cratère d'Un'Goro -", 0), ("@ [55] Les gorilles d'Un'Goro", 10), ("Peau de gorille d'Un'Goro : 1/2", 30),
+            ("Peau de Marteleur d'Un'Goro : 2/2", 30), ("? [53] La nourriture de Lar'korwi", 10), ("À rendre", 30),
+            ("@ [53] Le sauvetage de", 10), ("l'expédition", 30)]
+    lines = [{"text": t, "x": 1000 + x, "y": i * 30, "w": 300, "h": 22} for i, (t, x) in enumerate(seen)]
+    assert [q.title for z in parse(lines) for q in z.quests] == [
+        "Les gorilles d'Un'Goro", "La nourriture de Lar'korwi", "Le sauvetage de l'expédition"]
