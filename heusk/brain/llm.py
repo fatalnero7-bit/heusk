@@ -66,7 +66,7 @@ def _json(url):
 
 def plan() -> list[dict]:
     rel = _json(f"https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/{LLAMA_TAG}")
-    a = [x for x in rel["assets"] if "bin-win-cpu-x64" in x["name"] and x["name"].endswith(".zip")][0]
+    a = [x for x in rel["assets"] if all(k in x["name"] for k in ("win", "cpu", "x64")) and x["name"].endswith(".zip")][0]
     items = [{"url": a["browser_download_url"], "dest": llm_dir() / a["name"], "size": a["size"],
               "sha256": (a.get("digest") or "").removeprefix("sha256:") or None, "kind": "engine"}]
     files = _json(f"https://huggingface.co/api/models/{MODEL_REPO}/tree/main")
