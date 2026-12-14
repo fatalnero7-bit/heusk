@@ -41,5 +41,5 @@ def test_numbering_skips_ads_videos_and_questions():
     res = json.loads(out["r"])["results"]
     assert [r["url"] for r in res] == ["https://www.wowhead.com/quest=123", "https://wowforever.judgehype.com/guide",
                                        "https://www.judgehype.com/guide", "https://www.youtube.com/watch?v=2",
-                                       "https://www.wowhead.com/guide/paladin"]
-    assert [r["n"] for r in res] == [1, 2, 3, 4, 5] and res[0]["title"].startswith("Un échantillon")
+                                       "https://www.icy-veins.com/wow/paladin-tank", "https://www.wowhead.com/guide/paladin"]
+    assert [r["n"] for r in res] == [1, 2, 3, 4, 5, 6] and res[0]["title"].startswith("Un échantillon")

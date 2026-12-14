@@ -32,19 +32,39 @@ NUMBER_JS = r"""
   // Only clearly identified blocks are skipped: ads, video carousels, "People also ask".
   const skip = '#tads, #tadsb, #bottomads, [data-text-ad], [aria-label*="Sponsoris"], [aria-label*="Annonce"], '
     + '[aria-label="Ads"], [aria-label*="Sponsored"], video-voyager, g-scrolling-carousel, inline-video, '
-    + '.related-question-pair, [data-attrid="PeopleAlsoAsk"], [jsname="N760b"], .pla-unit, .commercial-unit-desktop-top';
+    + '.related-question-pair, [data-attrid="PeopleAlsoAsk"], [jsname="N760b"], .pla-unit, .commercial-unit-desktop-top, '
+    + '[aria-label*="Aperçu IA"], [aria-label*="AI Overview"]';
   document.querySelectorAll('.heusk-num').forEach(e => e.remove());
   const root = document.querySelector('#rso') || document.querySelector('#search') || document.body;
-  const stats = {titles: 0, nolink: 0, skipped: 0, google: 0, dup: 0};
+  const stats = {titles: 0, nolink: 0, skipped: 0, google: 0, dup: 0, kinds: {}};
   const seen = new Set(), out = [];
+  const isGoogle = h => /(^|\.)google\.[a-z.]+$|(^|\.)gstatic\.com$|(^|\.)googleusercontent\.com$/.test(h);
+  // The real website address of a link, decoding Google's redirect links (/url, /aclk…).
+  const target = a => {
+    let u;
+    try { u = new URL(a.href, location.href); } catch (e) { return null; }
+    if (!/^https?:$/.test(u.protocol)) return null;
+    if (!isGoogle(u.hostname)) return u.href;
+    for (const k of ['q', 'url', 'u', 'adurl', 'imgrefurl']) {
+      const v = u.searchParams.get(k);
+      if (v && /^https?:\/\//.test(v)) { try { const w = new URL(v); if (!isGoogle(w.hostname)) return w.href; } catch (e) {} }
+    }
+    const kind = u.hostname.replace(/^www\./, '') + u.pathname.split('/').slice(0, 2).join('/');
+    stats.kinds[kind] = (stats.kinds[kind] || 0) + 1;  // e.g. "google.com/search" (never the query)
+    return null;
+  };
+  // The result block around a title: the title's own link may point to Google,
+  // the website link is then elsewhere in the same block.
+  const block = h => h.closest('[data-hveid], [data-snc], .MjjYud, .g, [jscontroller][data-ved]') || h.parentElement;
   for (const h of root.querySelectorAll('h3, [role="heading"][aria-level="3"]')) {
     stats.titles++;
-    const a = h.closest('a[href]') || h.querySelector('a[href]');
-    if (!a) { stats.nolink++; continue; }
-    if (a.closest(skip)) { stats.skipped++; continue; }
-    let url = a.href;
-    try { const u = new URL(url); if (u.hostname.includes('google.') && u.pathname === '/url') url = u.searchParams.get('q') || u.searchParams.get('url') || url; } catch (e) { continue; }
-    if (!/^https?:/.test(url) || /^https?:\/\/([a-z]+\.)?google\./.test(url)) { stats.google++; continue; }
+    const own = h.closest('a[href]') || h.querySelector('a[href]');
+    if (!own) { stats.nolink++; continue; }  // headings without a link (AI overview…) are not results
+    const links = [own, ...((block(h) && block(h).querySelectorAll('a[href]')) || [])];
+    if (links[0].closest(skip) || h.closest(skip)) { stats.skipped++; continue; }
+    let url = null;
+    for (const a of links) { url = target(a); if (url) break; }
+    if (!url) { stats.google++; continue; }
     if (seen.has(url)) { stats.dup++; continue; }
     seen.add(url);
     const n = out.length + 1;

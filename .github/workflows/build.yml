@@ -27,7 +27,7 @@ jobs:
       - name: Does this change touch OCR / the quest tracker?
         id: ocr
         run: |
-          if git diff --name-only HEAD~1 HEAD 2>/dev/null | grep -qE '^(heusk/actions/(ocr|tracker|capture)\.py|tests/test_ocr\.py|tests/fixtures/)' \
+          if git diff --name-only HEAD~1 HEAD 2>/dev/null | grep -qE '^(heusk/actions/(ocr|tracker|capture)\.py|tests/test_ocr\.py|tests/fixtures/tracker_)' \
              || [ "${{ github.event_name }}" != "push" ]; then echo "run=true" >> $GITHUB_OUTPUT; else echo "run=false" >> $GITHUB_OUTPUT; fi
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
