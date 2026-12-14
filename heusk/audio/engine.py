@@ -76,6 +76,7 @@ class VoiceEngine(QObject):
         self._endpoint.connect(self._on_endpoint)
         self._transcribed.connect(self._on_transcribed)
         self._last_save = time.monotonic()
+        self._attempt = None
 
     # -- lifecycle ------------------------------------------------------------
     def start(self):
@@ -133,17 +134,21 @@ class VoiceEngine(QObject):
             return
         if self.paused:
             return
+        with self._lock:
+            det = self.detector
+        # The detector always gets the audio, even while a command is recorded, so its
+        # memory never holds an old "Hey Jarvis" (that caused phantom re-activations).
+        base, filt, hit = det.process(chunk) if det else (0.0, 0.0, False)
+        if det:
+            self._log_attempt(det, base, filt, hit)
         if self.recording is not None:
             self.recording.append(chunk)
             r = self.endpoint.feed(chunk.astype(np.float32) / 32768)
             if r:
                 self._endpoint.emit(r)
             return
-        with self._lock:
-            det = self.detector
         if det is None:
             return
-        base, filt, hit = det.process(chunk)
         if self.live_test:
             self.wake_scores.emit(base, filt, hit)
             return
@@ -153,6 +158,29 @@ class VoiceEngine(QObject):
             self.stats.save()
         if hit and not self.busy:
             self._wake.emit()
+
+    def _log_attempt(self, det, base, filt, hit):
+        """Log each wake attempt's peak scores (numbers only, no audio, no text)."""
+        a = self._attempt
+        if base >= det.base_gate:
+            if a is None:
+                a = self._attempt = {"base": 0.0, "filt": 0.0, "hit": False, "quiet": 0}
+            a["base"], a["filt"] = max(a["base"], base), max(a["filt"], filt)
+            a["hit"] |= hit
+            a["quiet"] = 0
+        elif a is not None:
+            a["quiet"] += 1
+            if a["quiet"] >= 12:  # ~1 s below the gate: attempt over
+                log.info("wake attempt: base max %.2f (gate %.2f), filter max %.2f (threshold %.2f), %s%s",
+                         a["base"], det.base_gate, a["filt"], det.filter_threshold,
+                         "DETECTED" if a["hit"] else "not detected", " while busy" if self.busy else "")
+                self._attempt = None
+
+    def _quiet_period(self):
+        """The ignore period starts when listening ends."""
+        det = self.detector
+        if det:
+            det.last = time.monotonic()
 
     # -- main thread ------------------------------------------------------------------
     def activate(self, source: str):
@@ -178,6 +206,7 @@ class VoiceEngine(QObject):
         was_listening = self.recording is not None
         self.recording, self.endpoint = None, None
         self.busy = False
+        self._quiet_period()
         if was_listening and self.source == "wake":
             self.stats.false += 1
         if not silent:
@@ -193,6 +222,7 @@ class VoiceEngine(QObject):
             result = "timeout"
         if self.settings.get("shortcut", "sounds"):
             sounds.play("end", self.settings.get("shortcut", "sound_volume"))
+        self._quiet_period()
         if result == "timeout":
             self.busy = False
             if self.source == "wake":
@@ -226,6 +256,7 @@ class VoiceEngine(QObject):
 
     def _on_transcribed(self, text, lang: str, error: str):
         self.busy = False
+        self._quiet_period()
         if text is None:
             self.state.emit(State.ERROR, f"Speech recognition failed ({error}).")
             return

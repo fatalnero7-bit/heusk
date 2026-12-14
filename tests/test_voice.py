@@ -125,3 +125,23 @@ def test_wake_word_alone_is_not_a_command():
         if res:
             break
     assert res == "timeout" and e.speech_seconds == 0
+
+
+def test_detector_keeps_listening_while_recording(monkeypatch):
+    """Regression: the detector must get every chunk, also while a command is recorded."""
+    import types
+    from PySide6.QtCore import QCoreApplication
+    QCoreApplication.instance() or QCoreApplication([])
+    from heusk.audio import engine as E
+    monkeypatch.setattr(E, "Vocabulary", lambda: types.SimpleNamespace())
+    monkeypatch.setattr(E, "MicStream", lambda *a, **k: types.SimpleNamespace(running=True))
+    seen = []
+    det = types.SimpleNamespace(base_gate=0.1, filter_threshold=0.5, last=0.0,
+                                process=lambda c: (seen.append(1), (0.0, 0.0, False))[1])
+    st = types.SimpleNamespace(get=lambda s, k: {"start_timeout_s": 3.0, "sounds": False, "sound_volume": 15}.get(k))
+    eng = E.VoiceEngine(st)
+    eng.detector = det
+    eng.activate("hotkey")
+    for _ in range(5):
+        eng._on_chunk(np.zeros(1280, np.int16))
+    assert len(seen) == 5 and len(eng.recording) == 5
