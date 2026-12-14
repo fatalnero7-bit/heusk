@@ -199,8 +199,8 @@ def build_extras(app) -> dict:
             sel = AreaSelector(img, cur)
             sel.selected.connect(lambda r: (st.set("search", "tracker_rect", ",".join(f"{x:.4f}" for x in r)),
                                             st.save(), show_rect()))
-            sel.showFullScreen()
             dlg._selector = sel  # keep it alive
+            sel.open_on_primary()
 
         def test():
             app.runner.read_tracker(lambda zones: QMessageBox.information(

@@ -15,6 +15,16 @@ class AreaSelector(QWidget):
         self.start = self.end = None
         self.current = current
         self.setCursor(Qt.CrossCursor)
+        # The Settings dialog is modal: this window must be modal too, or it gets no clicks.
+        self.setWindowModality(Qt.ApplicationModal)
+        self.setAttribute(Qt.WA_DeleteOnClose)
+
+    def open_on_primary(self):
+        """Opened by the user's click: it may take focus (Esc to cancel)."""
+        self.setGeometry(QGuiApplication.primaryScreen().geometry())
+        self.showFullScreen()
+        self.raise_()
+        self.activateWindow()
 
     def paintEvent(self, _):
         p = QPainter(self)
