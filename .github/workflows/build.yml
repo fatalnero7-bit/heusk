@@ -23,6 +23,12 @@ jobs:
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - name: Does this change touch OCR / the quest tracker?
+        id: ocr
+        run: |
+          if git diff --name-only HEAD~1 HEAD 2>/dev/null | grep -qE '^(heusk/actions/(ocr|tracker|capture)\.py|tests/test_ocr\.py|tests/fixtures/)' \
+             || [ "${{ github.event_name }}" != "push" ]; then echo "run=true" >> $GITHUB_OUTPUT; else echo "run=false" >> $GITHUB_OUTPUT; fi
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - name: Rebuild vocabulary (manual run)
@@ -61,7 +67,8 @@ jobs:
           cp "$(python -c "import importlib.util as u; print(u.find_spec('pyrnnoise').submodule_search_locations[0])")/rnnoise.dll" native/
           python -c "from openwakeword.utils import download_models; download_models(model_names=['hey_jarvis'])"
           ls -la native
-      - name: French OCR language (for the quest tracker test)
+      - name: French OCR language (for the quest tracker test; about 15 min, only when OCR code changes)
+        if: steps.ocr.outputs.run == 'true'
         continue-on-error: true
         shell: pwsh
         run: Add-WindowsCapability -Online -Name "Language.OCR~~~fr-FR~0.0.1.0" | Out-Null

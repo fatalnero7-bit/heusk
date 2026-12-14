@@ -155,11 +155,14 @@ class ActionRunner(QObject):
         log.debug("google query: %s", query, extra={"sensitive": True})
         pane.search(query, "en" if lang == "en" else "fr")
 
-    def on_results(self, results: list):
+    def on_results(self, results: list, update: bool = False):
         task = getattr(self, "_pending_task", None)
         if task is not None:
             with self.app.brain.context._lock:
                 task.results = results
+        if update:  # more results numbered a moment later: just update them
+            self.app.window.add_result(f"Google: now {len(results)} numbered results.")
+            return
         self.app.window.add_result(f"Google: {len(results)} numbered results. Say “ouvre le lien 1”…" if results
                                    else "Google: no numbered results on this page.")
         self._state(State.COMPLETED, "Search results ready")

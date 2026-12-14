@@ -19,7 +19,7 @@ SetupIconFile=..\assets\heusk.ico
 UninstallDisplayIcon={app}\Heusk.exe
 OutputDir=..\dist
 OutputBaseFilename=Heusk-Setup-{#AppVersion}
-Compression=lzma2
+Compression=lzma2/fast
 SolidCompression=yes
 CloseApplications=yes
 

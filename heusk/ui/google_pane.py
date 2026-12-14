@@ -9,7 +9,7 @@ import json
 import logging
 from urllib.parse import parse_qs, quote_plus, urlparse
 
-from PySide6.QtCore import QUrl, Signal
+from PySide6.QtCore import QTimer, QUrl, Signal
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
@@ -29,20 +29,23 @@ CONSENT_JS = r"""
 
 NUMBER_JS = r"""
 (() => {
-  const skip = '#tads, #tadsb, #bottomads, [data-text-ad], [aria-label="Ads"], [aria-label="Annonces"], '
-    + '[aria-label="Sponsored"], [aria-label="Sponsorisé"], .commercial-unit-desktop-top, .cu-container, '
-    + 'g-scrolling-carousel, video-voyager, inline-video, [data-vid], .related-question-pair, '
-    + '[jsname="yEVEwb"], [data-initq], g-section-with-header, [jscontroller="rTuANe"], .pla-unit, '
-    + '[data-attrid="PeopleAlsoAsk"], block-component, .ULSxyf';
+  // Only clearly identified blocks are skipped: ads, video carousels, "People also ask".
+  const skip = '#tads, #tadsb, #bottomads, [data-text-ad], [aria-label*="Sponsoris"], [aria-label*="Annonce"], '
+    + '[aria-label="Ads"], [aria-label*="Sponsored"], video-voyager, g-scrolling-carousel, inline-video, '
+    + '.related-question-pair, [data-attrid="PeopleAlsoAsk"], [jsname="N760b"], .pla-unit, .commercial-unit-desktop-top';
   document.querySelectorAll('.heusk-num').forEach(e => e.remove());
   const root = document.querySelector('#rso') || document.querySelector('#search') || document.body;
+  const stats = {titles: 0, nolink: 0, skipped: 0, google: 0, dup: 0};
   const seen = new Set(), out = [];
-  for (const h3 of root.querySelectorAll('a[href] h3')) {
-    const a = h3.closest('a');
-    if (!a || a.closest(skip)) continue;
+  for (const h of root.querySelectorAll('h3, [role="heading"][aria-level="3"]')) {
+    stats.titles++;
+    const a = h.closest('a[href]') || h.querySelector('a[href]');
+    if (!a) { stats.nolink++; continue; }
+    if (a.closest(skip)) { stats.skipped++; continue; }
     let url = a.href;
     try { const u = new URL(url); if (u.hostname.includes('google.') && u.pathname === '/url') url = u.searchParams.get('q') || u.searchParams.get('url') || url; } catch (e) { continue; }
-    if (!/^https?:/.test(url) || /^https?:\/\/(www\.)?google\./.test(url) || seen.has(url)) continue;
+    if (!/^https?:/.test(url) || /^https?:\/\/([a-z]+\.)?google\./.test(url)) { stats.google++; continue; }
+    if (seen.has(url)) { stats.dup++; continue; }
     seen.add(url);
     const n = out.length + 1;
     const badge = document.createElement('span');
@@ -50,10 +53,10 @@ NUMBER_JS = r"""
     badge.textContent = n;
     badge.style.cssText = 'display:inline-block;min-width:22px;height:22px;line-height:22px;margin-right:8px;'
       + 'border-radius:11px;background:#E8A23A;color:#1A1206;font:600 13px Segoe UI,sans-serif;text-align:center;';
-    h3.prepend(badge);
-    out.push({n, title: h3.innerText.replace(/^\d+\s*/, '').trim(), url});
+    h.prepend(badge);
+    out.push({n, title: h.innerText.replace(/^\d+\s*/, '').trim(), url});
   }
-  return JSON.stringify(out);
+  return JSON.stringify({results: out, stats});
 })()
 """
 
@@ -96,7 +99,7 @@ class _Page(QWebEnginePage):
 
 
 class GooglePane(QFrame):
-    results = Signal(list)       # [{'n', 'title', 'url'}]
+    results = Signal(list, bool)  # [{'n', 'title', 'url'}], is_update
     open_link = Signal(str)      # clicked result -> Firefox
     closed = Signal()
 
@@ -148,16 +151,28 @@ class GooglePane(QFrame):
             self._consent_tries += 1
             self.page.runJavaScript(CONSENT_JS)
             return
-        self.page.runJavaScript(NUMBER_JS, 0, self._numbered)
+        self._count = -1
+        self._gen = getattr(self, "_gen", 0) + 1
+        gen = self._gen
+        # Google adds some results after loading: number again after 1 s and 3 s
+        for i, delay in enumerate((0, 1000, 3000)):
+            QTimer.singleShot(delay, self, lambda i=i: gen == self._gen and
+                              self.page.runJavaScript(NUMBER_JS, 0, lambda d, i=i: self._numbered(d, i)))
 
-    def _numbered(self, data):
+    def _numbered(self, data, attempt: int):
         try:
-            res = json.loads(data) if isinstance(data, str) else []
+            d = json.loads(data) if isinstance(data, str) else {}
         except ValueError:
-            res = []
-        self.title.setText(f"GOOGLE — {len(res)} numbered results" if res else "GOOGLE")
-        log.info("google results numbered: %d", len(res))
-        self.results.emit(res)
+            d = {}
+        res, stats = d.get("results", []), d.get("stats", {})
+        if attempt == 0 or len(res) > self._count:
+            first = self._count < 0
+            self._count = len(res)
+            self.title.setText(f"GOOGLE — {len(res)} numbered results" if res else "GOOGLE")
+            log.info("google results numbered: %d", len(res))
+            self.results.emit(res, not first)
+        if attempt == 2 and not res:  # numbers only, to adjust the script if Google changes its page
+            log.warning("google numbering found nothing: %s", json.dumps(stats))
 
     def close_results(self):
         self.view.setUrl(QUrl("about:blank"))
