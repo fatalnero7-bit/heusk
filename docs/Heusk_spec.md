@@ -1173,3 +1173,11 @@ Both stages are complete and tested by the user. Repository: fatalnero7-bit/heus
 - False activations per hour (counter in Settings > Wake word).
 - Frame hitches in WoW from Whisper on the GPU; VRAM use while gaming.
 
+
+## 26. Stage 4 (14 December 2026, version 0.4.0)
+
+- Rule-based interpreter (heusk/brain/interpreter.py): French, English and mixed; accents and ordinals in any form. Intents: quest_search, web_search, open_link, open_site, read_screen, page_question (later feature), clear_session, cancel, help, remember, yes/no. 69 test phrases pass in CI.
+- Session context (heusk/brain/context.py): RAM only, structured tasks (no wording kept), up to 3 tasks, 30 min inactivity timeout, follow-ups ("ouvre le premier lien", "trouve-moi une vidéo aussi"), a clarification question when two recent tasks could match (Heusk then listens 5 s without the wake word), Clear session, can be turned off. Only the plain-text query is passed on to search.
+- Preference profile: off by default; "retiens que…" + spoken "oui" confirmation; DPAPI-encrypted; view, edit and delete in Settings > Privacy & context; never touched by Clear session.
+- Optional local AI: Settings > Local AI > Download and install (llama.cpp b13171 CPU build + Qwen3.5-4B Q4_K_M + vision projector, about 3.5 GB, checksums); llama-server hidden on 127.0.0.1, 8 threads, CPUs 16-31, killed with Heusk (Windows job object); kept loaded when enabled; used only when the rules fail, with a forced JSON schema. Tested in CI with the real llama.cpp build and a tiny model.
+- Stage 4 shows what was understood ("Understood: Google search …"); carrying it out is Stage 5.
