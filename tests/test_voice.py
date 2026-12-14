@@ -1,0 +1,103 @@
+"""Voice tests. The audio ones need Windows text-to-speech (GitHub Actions
+runner): synthetic "Hey Jarvis" clips and an English command sentence."""
+import os
+import subprocess
+import sys
+import tempfile
+import wave
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from heusk.core.hotkey import parse
+from heusk.speech.vocabulary import Vocabulary
+
+DATA = Path(__file__).resolve().parent.parent / "heusk" / "data" / "vocab_wow.json"
+windows = pytest.mark.skipif(sys.platform != "win32", reason="needs Windows text-to-speech and native libraries")
+
+
+def test_hotkey_parse():
+    assert parse("Ctrl+Alt+T") == (0x3, ord("T"))
+    assert parse("ctrl + shift + F9") == (0x6, 0x78)
+    assert parse("T") is None and parse("Ctrl+Banana") is None
+
+
+def test_vocabulary_correction(tmp_path):
+    u = tmp_path / "v.txt"
+    u.write_text("")
+    v = Vocabulary(DATA, u)
+    assert v.correct("cherche la deuxième quête de fosse oyeuse") == "cherche la deuxième quête de Fossoyeuse"
+    assert v.correct("cherche la 2e quête sur mon écran") == "cherche la 2e quête sur mon écran"
+    assert v.correct("trouve la quête un échantillon de limon", ["Un échantillon de Limon"]) == \
+        "trouve la quête Un échantillon de Limon"
+    assert 30 <= len(v.hotwords()) <= 50
+    v.add_user_term("Krasus")
+    assert "Krasus" in v.hotwords()
+
+
+# ---------------------------------------------------------------- Windows audio
+def tts(text: str, rate: int = 0) -> np.ndarray:
+    out = Path(tempfile.mkdtemp()) / "t.wav"
+    ps = ("Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+          f"$s.Rate={rate}; $f=New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000,"
+          "[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,[System.Speech.AudioFormat.AudioChannel]::Mono);"
+          f"$s.SetOutputToWaveFile('{out}',$f); $s.Speak('{text}'); $s.Dispose()")
+    subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True)
+    with wave.open(str(out)) as w:
+        return np.frombuffer(w.readframes(w.getnframes()), np.int16)
+
+
+@windows
+def test_noise_suppression_engines():
+    from heusk.audio import denoise
+    rng = np.random.default_rng(0)
+    noise = (rng.normal(0, 0.05, 48000)).astype(np.float32)
+    for engine in ("rnnoise", "deepfilternet"):
+        ns = denoise.create(True, engine, 100)
+        assert ns.name == engine, f"{engine} did not load"
+        out = np.concatenate([ns.process(noise[i:i + 480]) for i in range(0, 48000, 480)])
+        ns.close()
+        assert np.isfinite(out).all()
+        assert np.sqrt(np.mean(out[9600:] ** 2)) < np.sqrt(np.mean(noise ** 2)) * 0.7, f"{engine} removed too little noise"
+
+
+@windows
+def test_vad_endpoint_on_speech():
+    from heusk.audio.vad import CommandEndpoint
+    x = tts("Hey Jarvis, search the second quest on my screen.")
+    x = np.concatenate([np.zeros(8000, np.int16), x, np.zeros(32000, np.int16)]).astype(np.float32) / 32768
+    e = CommandEndpoint(start_timeout=3)
+    res = None
+    for i in range(0, len(x), 1280):
+        res = e.feed(x[i:i + 1280]) or res
+        if res:
+            break
+    assert res == "done" and e.speech_started
+
+
+@windows
+def test_wake_word_training_and_detection():
+    from heusk.audio import wakeword
+    clips = [tts("Hey Jarvis", rate) for rate in (-3, -2, -1, 0, 0, 1, 1, 2, 3, -1)]
+    neg = [tts("I am going to farm this dungeon again tonight with my guild, then we will try the raid.")]
+    m = wakeword.load_base_model()
+    res = wakeword.train(m, clips, neg)
+    assert res["detected"] >= 8
+    assert res["false"] == 0
+    det = wakeword.Detector(m, res["filter"], res["base_gate"], res["filter_threshold"])
+    assert det.best_filter_score(tts("Hey Jarvis", 0)) >= res["filter_threshold"]
+
+
+@windows
+def test_whisper_pipeline_cpu(monkeypatch):
+    """Same code path as the app, with the small 'tiny' model on the CPU."""
+    from faster_whisper.utils import download_model
+    from heusk.speech import components
+    from heusk.speech.whisper import Transcriber
+    mdir = Path(download_model("tiny"))
+    monkeypatch.setattr(components, "model_dir", lambda: mdir)
+    t = Transcriber()
+    assert t.load("cpu") == "cpu"
+    text, lang = t.transcribe(tts("Search the second quest on my screen."), ["quest", "wow forever"])
+    assert lang == "en" and "quest" in text.lower()

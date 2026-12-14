@@ -20,13 +20,14 @@ TABS = [
         ("general", "window_width", "Window width (px)", "int", (340, 700)),
         ("general", "hide_after_seconds", "Hide after a command (s)", "int", (2, 120)),
     ]),
-    ("Microphone & noise", "Active from Stage 3.", [
+    ("Microphone & noise", "Noise suppression is applied before the wake word and speech recognition.", [
+        ("microphone", "device", "Microphone", "choice", "devices"),
         ("microphone", "noise_suppression", "Noise suppression", "bool", None),
         ("microphone", "engine", "Engine", "choice", [("rnnoise", "RNNoise (lighter)"), ("deepfilternet", "DeepFilterNet (stronger)")]),
         ("microphone", "strength", "Strength (%)", "int", (0, 100)),
     ]),
-    ("Wake word", "Training, calibration and live test arrive in Stage 3.", [
-        ("wake_word", "mode", "Mode", "choice", [("B", "B: pretrained model + personal voice filter"), ("C", "C: full local training")]),
+    ("Wake word", "Mode B is voice calibration of the pretrained model (not custom training). The values below are set by the setup wizard.", [
+        ("wake_word", "mode", "Mode", "choice", [("B", "B: pretrained model + personal voice filter"), ("C", "C: full local training (not yet available)")]),
         ("wake_word", "base_gate", "Base model gate", "float", (0.01, 0.99)),
         ("wake_word", "filter_threshold", "Personal filter threshold", "float", (0.05, 0.99)),
         ("wake_word", "ignore_seconds", "Ignore period after detection (s)", "float", (0.5, 10.0)),
@@ -35,13 +36,14 @@ TABS = [
         ("local_ai", "enabled", "Use the built-in local AI", "bool", None),
         ("local_ai", "context_tokens", "Context size (tokens)", "int", (2048, 32768)),
     ]),
-    ("Shortcut", "Active from Stage 3.", [
+    ("Shortcut", "Example: Ctrl+Alt+T. Allowed: Ctrl, Alt, Shift, Win + a letter, digit or F1-F24.", [
         ("shortcut", "hotkey", "Global shortcut", "str", None),
         ("shortcut", "start_timeout_s", "Wait for speech (s)", "float", (1.0, 10.0)),
         ("shortcut", "sounds", "Discreet sound on activation / end", "bool", None),
     ]),
-    ("Speech & vocabulary", "Active from Stage 3.", [
+    ("Speech & vocabulary", None, [
         ("speech", "device", "Speech recognition runs on", "choice", [("gpu", "GPU (fast, ~0.9 GB VRAM)"), ("cpu", "CPU (about 5 s per command)")]),
+        ("speech", "keep_loaded", "Keep the speech model loaded (instant replies)", "bool", None),
     ]),
     ("Search & Firefox", "Active from Stage 5.", [
         ("search", "firefox_path", "Firefox path (empty = detect)", "str", None),
@@ -65,9 +67,10 @@ class SettingsDialog(QDialog):
     check_updates = Signal()
     export_report = Signal()
 
-    def __init__(self, settings, parent=None):
+    def __init__(self, settings, parent=None, extras=None, choices=None):
         super().__init__(parent)
         self.settings = settings
+        self.choices = choices or {}
         self.setWindowTitle(f"Heusk settings — version {__version__}")
         self.resize(640, 460)
         self._getters = []
@@ -83,6 +86,8 @@ class SettingsDialog(QDialog):
             for section, key, label, kind, extra in fields:
                 form.addRow(label, self._widget(section, key, kind, extra))
             v.addLayout(form)
+            if extras and title in extras:
+                extras[title](v, self)
             if title == "Updates":
                 self.update_status = QLabel("Update checks only ask GitHub for the latest version number. No data is sent.",
                                             objectName="Hint", wordWrap=True)
@@ -119,6 +124,10 @@ class SettingsDialog(QDialog):
             get = w.isChecked
         elif kind == "choice":
             w = QComboBox()
+            if isinstance(extra, str):
+                extra = self.choices.get(extra, [])
+                if val not in [d for d, _ in extra]:
+                    extra = extra + [(val, val)]
             for data, text in extra:
                 w.addItem(text, data)
             w.setCurrentIndex(max(0, w.findData(val)))

@@ -10,11 +10,16 @@ from PySide6.QtGui import QAction, QGuiApplication, QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from .core import debug_report, install_layout, logging_setup, paths, update_check, winutil
+from .audio.capture import input_devices
+from .audio.engine import VoiceEngine
+from .core import cpu, debug_report, install_layout, logging_setup, paths, update_check, winutil
+from .core.hotkey import GlobalHotkey
 from .core.settings import Settings
 from .core.states import State, StateHolder
 from .ui.main_window import MainWindow
 from .ui.settings_dialog import SettingsDialog
+from .ui.voice_panels import build_extras
+from .ui.wizard import SetupWizard
 from .ui.theme import QSS
 from .version import __version__
 
@@ -68,6 +73,23 @@ class HeuskApp(QObject):
         w.open_settings.connect(self.show_settings)
         w.replay.connect(self.run_text_command)
         self._tray()
+
+        self.voice = VoiceEngine(self.settings)
+        self.voice.state.connect(self.states.set)
+        self.voice.command.connect(self.on_command)
+        self.voice.mic_status.connect(self._mic_status)
+        w.cancel.connect(self.voice.cancel)
+        w.add_word.connect(self.voice.vocab.add_user_term)
+        self.hotkey = GlobalHotkey()
+        self.hotkey.pressed.connect(lambda: self.voice.activate("hotkey"))
+        self.hotkey.failed.connect(lambda msg: self.states.set(State.ERROR, msg))
+        self.wizard = None
+        if not args.demo:
+            self.voice.start()
+            self.hotkey.start(self.settings.get("shortcut", "hotkey"))
+            from .speech import components
+            if not self.settings.get("wake_word", "calibrated") or not components.installed(self.voice._need_cuda()):
+                QTimer.singleShot(1500, self.show_wizard)
 
         QGuiApplication.instance().screenAdded.connect(lambda _: self.window.place(self.settings.get("general", "monitor")))
         QGuiApplication.instance().screenRemoved.connect(lambda _: self.window.place(self.settings.get("general", "monitor")))
@@ -125,9 +147,32 @@ class HeuskApp(QObject):
         self.mute_action.blockSignals(True)
         self.mute_action.setChecked(on)
         self.mute_action.blockSignals(False)
-        # Stage 3: the audio module closes / reopens the microphone stream here.
+        self.voice.set_muted(on)
         self.states.set(State.MUTED if on else State.STANDBY,
-                        "Microphone closed: nothing is listening." if on else "Say “Hey Jarvis” or press Ctrl+Alt+T")
+                        "Microphone closed: nothing is listening." if on else self._idle_hint())
+
+    def _idle_hint(self) -> str:
+        return f"Say “Hey Jarvis” or press {self.settings.get('shortcut', 'hotkey')}"
+
+    def _mic_status(self, status: str, detail: str):
+        if status == "lost":
+            self.states.set(State.ERROR, detail)
+        elif self.states.state is State.ERROR:
+            self.states.set(State.STANDBY, self._idle_hint())
+
+    def on_command(self, text: str, lang: str):
+        self.window.set_last_command(text)
+        self.window.add_result(f"Heard ({lang.upper()}): {text}")
+        # Stage 4 sends the text to the command interpreter here.
+        self.states.set(State.COMPLETED, "Recognised. Commands are carried out from Stage 4.")
+
+    def show_wizard(self):
+        if self.wizard:
+            return
+        self.wizard = SetupWizard(self.voice, self.settings)
+        self.wizard.exec()
+        self.wizard = None
+        self.states.set(State.STANDBY, self._idle_hint())
 
     def clear_session(self):
         self.window.clear()
@@ -135,6 +180,7 @@ class HeuskApp(QObject):
 
     def run_text_command(self, text: str):
         # Stage 4 connects this to the command interpreter.
+        text = self.voice.vocab.correct(text)
         self.window.set_last_command(text)
         log.info("replay requested", extra={"sensitive": False})
         log.debug("replay text: %s", text, extra={"sensitive": True})
@@ -144,13 +190,30 @@ class HeuskApp(QObject):
     def show_settings(self):
         if self.settings_dialog and self.settings_dialog.isVisible():
             return
-        d = SettingsDialog(self.settings)
+        before = {k: dict(self.settings.data[k]) for k in ("microphone", "shortcut", "speech", "wake_word")}
+        devices = [("default", "Windows default microphone")] + [(n, n) for n in input_devices()]
+        d = SettingsDialog(self.settings, extras=build_extras(self), choices={"devices": devices})
         d.check_updates.connect(lambda: (d.update_status.setText("Checking…"), self.check_updates()))
         d.export_report.connect(lambda: d.report_status.setText(f"Saved: {self.export_report()}"))
         self.settings_dialog = d
         if d.exec():
             self._apply_settings()
+            self._apply_voice(before)
         self.settings_dialog = None
+
+    def _apply_voice(self, before: dict):
+        now = self.settings.data
+        if now["microphone"] != before["microphone"]:
+            self.voice.restart_audio()
+        if now["shortcut"]["hotkey"] != before["shortcut"]["hotkey"]:
+            self.hotkey.start(now["shortcut"]["hotkey"])
+        if now["wake_word"] != before["wake_word"]:
+            self.voice.reload_detector()
+        if now["speech"] != before["speech"]:
+            self.voice.whisper.unload()
+            if now["speech"]["keep_loaded"]:
+                import threading
+                threading.Thread(target=self.voice._load_whisper, daemon=True).start()
 
     def _apply_settings(self):
         g = self.settings.data["general"]
@@ -236,6 +299,8 @@ class HeuskApp(QObject):
 
     def quit(self):
         log.info("Heusk exiting")
+        self.voice.shutdown()
+        self.hotkey.stop()
         self.tray.hide()
         self.app.quit()
 
@@ -265,6 +330,7 @@ def main(argv=None) -> int:
 
     settings = Settings()
     logging_setup.setup(settings.get("logs", "max_files"))
+    cpu.pin_process()
     root = paths.install_root()
     if root and not args.demo:
         install_layout.mark_started_ok(root)

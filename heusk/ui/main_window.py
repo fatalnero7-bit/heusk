@@ -49,6 +49,9 @@ class ReplayDialog(QDialog):
         self.edit = QLineEdit(text)
         lay.addWidget(QLabel("Correct the command, then run it again:"))
         lay.addWidget(self.edit)
+        lay.addWidget(QLabel("Optional: add a corrected word to your vocabulary (never done automatically):"))
+        self.word = QLineEdit()
+        lay.addWidget(self.word)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.button(QDialogButtonBox.Ok).setText("Run again")
         bb.accepted.connect(self.accept)
@@ -61,6 +64,8 @@ class MainWindow(QWidget):
     clear_session = Signal()
     open_settings = Signal()
     replay = Signal(str)
+    add_word = Signal(str)
+    cancel = Signal()
 
     def __init__(self, width: int = 420):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus)
@@ -100,6 +105,9 @@ class MainWindow(QWidget):
         self.state_label = QLabel(State.STANDBY.label, objectName="StateLabel")
         row.addWidget(self.state_label)
         row.addStretch()
+        self.cancel_btn = QPushButton("Cancel", focusPolicy=Qt.NoFocus, visible=False)
+        self.cancel_btn.clicked.connect(self.cancel)
+        row.addWidget(self.cancel_btn)
         c.addLayout(row)
         self.detail = QLabel("Say “Hey Jarvis” or press Ctrl+Alt+T", objectName="Sub", wordWrap=True)
         c.addWidget(self.detail)
@@ -160,6 +168,7 @@ class MainWindow(QWidget):
         self.state_label.setText(state.label)
         if detail:
             self.detail.setText(detail)
+        self.cancel_btn.setVisible(state in (State.LISTENING, State.PROCESSING))
         self.mute_btn.blockSignals(True)
         self.mute_btn.setChecked(state is State.MUTED)
         self.mute_btn.blockSignals(False)
@@ -181,5 +190,8 @@ class MainWindow(QWidget):
 
     def _on_replay(self) -> None:
         d = ReplayDialog(self.last_command)
-        if d.exec() == QDialog.Accepted and d.edit.text().strip():
-            self.replay.emit(d.edit.text().strip())
+        if d.exec() == QDialog.Accepted:
+            if d.word.text().strip():
+                self.add_word.emit(d.word.text().strip())
+            if d.edit.text().strip():
+                self.replay.emit(d.edit.text().strip())

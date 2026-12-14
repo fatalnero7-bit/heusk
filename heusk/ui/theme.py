@@ -30,6 +30,9 @@ QTabBar::tab:selected {{ color: {TEXT}; border-bottom: 2px solid {ACCENT}; }}
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit {{ background: {PANEL}; border: 1px solid {LINE};
     border-radius: 6px; padding: 4px 6px; }}
 QCheckBox::indicator {{ width: 16px; height: 16px; }}
+QProgressBar {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 6px; min-height: 14px;
+    text-align: center; color: {MUTED}; }}
+QProgressBar::chunk {{ background: {ACCENT}; border-radius: 5px; }}
 QMenu {{ background: {PANEL}; border: 1px solid {LINE}; }}
 QMenu::item:selected {{ background: {LINE}; }}
 """
