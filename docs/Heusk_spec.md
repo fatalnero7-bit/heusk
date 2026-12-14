@@ -147,7 +147,7 @@ After activation:
 5. Stop recording when the user has finished speaking.
 6. Process the command locally.
 
-The command recording starts after the wake word, never before: saying only "Hey Jarvis" ends with "No speech heard". A recording with less than 0.3 s of real speech is ignored.
+The command recording starts after the wake word, never before: saying only "Hey Jarvis" ends with "No speech heard". A recording with less than 0.3 s of real speech is ignored. Speech already going on when listening starts is the end of the wake word: if it stops within 0.6 s it is skipped and Heusk keeps waiting for the command; if it goes on longer ("ey Jarvis cherche…" in one breath), it is the command. The wake-word detector always receives the microphone audio, also while a command is recorded, and the 2 s ignore period applies only after a real command.
 
 The initial timeout must be configurable.
 
