@@ -7,7 +7,11 @@ from dataclasses import dataclass, field
 
 from rapidfuzz import fuzz, process, utils
 
-TAG = re.compile(r"\[\s*([0-9OolI|]{1,3})\s*\+?\s*\]")
+# OCR reads the level tag "[52]" / "[50+]" as "[52)", "(50)", "(50+1"…
+TAG = re.compile(r"[\[\(\{]\s*([0-9OolI|]{2,3})\s*\+?\s*[\]\)\}1lI|]?")
+# status icons in front of quests, as OCR reads them: "?", "@", "O", "Q)", "G)", "©", "(...)"
+ICON = re.compile(r"^\s*(\?|[@©®QOGCo0]\)?|\(?\.\.\.\)?|…)(?=\s)")
+ICON_ONLY = re.compile(r"^\s*(\?|[@©®QOGCo0]\)?|\(?\.\.\.\)?|…)\s*$")
 SUFFIX = re.compile(r"\s*\((?:[ÉE]lite|Elite|Donjon|Dungeon|Raid|Groupe|Group|H[ée]ro[iï]que|Heroic|PvP|JcJ)\)\s*", re.I)
 DASH = re.compile(r"^[\-–—~•]\s*")
 
@@ -39,15 +43,19 @@ def _fix_apostrophe(t: str) -> str:
     return re.sub(r"^L(?=[aeiouyéèêœh])", "L'", t)
 
 
+def _proc(s: str) -> str:
+    return utils.default_process(s.replace("œ", "oe").replace("Œ", "Oe").replace("æ", "ae"))
+
+
 def _best(term: str, pool: list[str], cut: bool, cutoff: int) -> str | None:
     if not pool or not term:
         return None
     if cut:  # completed from the vocabulary when one title starts like it
-        key = utils.default_process(term)
-        starts = [p for p in pool if utils.default_process(p).startswith(key)]
+        key = _proc(term)
+        starts = [p for p in pool if _proc(p).startswith(key)]
         if len(starts) == 1:
             return starts[0]
-    m = process.extractOne(term, pool, scorer=fuzz.ratio, processor=utils.default_process, score_cutoff=cutoff)
+    m = process.extractOne(term, pool, scorer=fuzz.ratio, processor=_proc, score_cutoff=cutoff)
     return m[0] if m else None
 
 
@@ -55,11 +63,13 @@ def parse(lines: list[dict], zone_terms: list[str] | None = None, quest_terms: l
     if not lines:
         return []
     h = sorted(l["h"] for l in lines)[len(lines) // 2] or 10
-    plain = [l for l in lines if not TAG.search(l["text"]) and not DASH.match(l["text"].strip())]
+    plain = [l for l in lines if not TAG.search(l["text"]) and not ICON.match(l["text"])
+             and not ICON_ONLY.match(l["text"]) and not DASH.match(l["text"].strip())]
     left = min((l["x"] for l in plain), default=min(l["x"] for l in lines))
     zones: list[Zone] = []
     state = "start"  # start | title | objective
     current: list[str] = []  # wrapped title parts
+    icon_pending = False     # an icon was read on its own line: the next line is a quest
 
     def close_title():
         nonlocal current
@@ -74,25 +84,31 @@ def parse(lines: list[dict], zone_terms: list[str] | None = None, quest_terms: l
         text = l["text"].strip()
         if not text or "∨" == text:
             continue
-        text = re.sub(r"\s*[∨v]\s*$", "", text) if text.endswith("∨") else text
-        m = TAG.search(text)
-        if m:
+        text = re.sub(r"\s+[∨vV]$", "", text)  # collapse arrow at the right edge
+        if ICON_ONLY.match(text):
+            close_title()
+            icon_pending = True
+            continue
+        m = TAG.search(text[:12])
+        icon = ICON.match(text)
+        if m or icon or (icon_pending and not DASH.match(text)):
             close_title()
             if not zones:
                 zones.append(Zone("?"))
-            current = [text[m.end():].strip()]
-            state = "title"
+            start = m.end() if m else (icon.end() if icon else 0)
+            current = [text[start:].strip()]
+            state, icon_pending = "title", False
             continue
         if DASH.match(text):
             close_title()
             state = "objective"
             continue
         is_left = l["x"] <= left + h
-        looks_header = text.rstrip().endswith(("-", "–")) or (zone_terms and _best(text.rstrip(" -–"), zone_terms, False, 85))
+        looks_header = text.rstrip().endswith(("-", "–")) or (zone_terms and _best(text.rstrip(" -–"), zone_terms, False, 75))
         if is_left and (looks_header or state != "title"):
             close_title()
             name = re.sub(r"\s*[-–]\s*$", "", text).strip()
-            zones.append(Zone(_best(name, zone_terms or [], False, 85) or name))
+            zones.append(Zone(_best(name, zone_terms or [], False, 75) or name))  # OCR misreads gold text (e->c)
             state = "start"
             continue
         if state == "title":

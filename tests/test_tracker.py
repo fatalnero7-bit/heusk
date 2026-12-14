@@ -61,3 +61,19 @@ def test_without_vocabulary_still_reasonable():
     assert titles[1] == "Un échantillon de Limon" and zones[0].quests[1].cut
     assert titles[2] == "... et un échantillon de Limon"
     assert titles[3] == "L'invocation de la Princesse" and titles[5] == "L'oeuf antique"
+
+
+def test_real_ocr_mistakes():
+    """Text as Windows OCR actually read the reference capture in CI."""
+    seen = [("Fossoyeuse", 0), ("? (50) Laide à l'archidruide", 12), ("Runetotem", 50),
+            ("- Parler à l'archidruide Hamuul", 50), ("Q) [52) Un échantillon de Limon...", 10),
+            ("- Echantillon corrompu de Gangrebois :", 50), ("O", 12), ("... et un échantillon de Limon", 50),
+            ("Hautcs-tcrrcs Arathics", 0), ("G) (50+1 L'invocation de la Princesse v", 10), ("(Élite)", 50),
+            ("Les Hinterlands", 0), ("Q) (48) Les voyous Vilebranch", 10), ("? Coeuf antique (Élite)", 12),
+            ("- À rendre", 50)]
+    lines = [{"text": t, "x": 1000 + x, "y": i * 30, "w": 300, "h": 22} for i, (t, x) in enumerate(seen)]
+    zones = parse(lines, ["Fossoyeuse", "Hautes-terres Arathies", "Les Hinterlands"], QUESTS)
+    assert [z.name for z in zones] == ["Fossoyeuse", "Hautes-terres Arathies", "Les Hinterlands"]
+    assert [q.title for q in zones[0].quests] == QUESTS[:3]
+    assert [q.title for z in zones[1:] for q in z.quests] == ["L'invocation de la Princesse", "Les voyous Vilebranch",
+                                                                "L'œuf antique"]
