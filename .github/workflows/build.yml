@@ -77,7 +77,12 @@ jobs:
         env:
           HEUSK_CI_LLAMA_DIR: ci_llm/engine
           HEUSK_CI_TINY_MODEL: ci_llm/tiny.gguf
-        run: python -m pytest -q -rs tests
+        run: |
+          set +e
+          python -m pytest -q -rs tests 2>&1 | tee pytest.txt
+          st=${PIPESTATUS[0]}
+          if [ $st -ne 0 ]; then grep -E "^(FAILED|ERROR)|^E  " pytest.txt | head -25 | sed 's/^/::error::/'; fi
+          exit $st
       - name: Build executables
         run: |
           VER=$(python -c "from heusk.version import __version__; print(__version__)")
