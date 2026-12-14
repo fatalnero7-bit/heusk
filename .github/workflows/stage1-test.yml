@@ -15,7 +15,7 @@ jobs:
         with: { python-version: "3.12" }
       - name: Install
         run: |
-          pip install openwakeword==0.6.0 scikit-learn sounddevice numpy pyinstaller \
+          pip install openwakeword==0.6.0 scikit-learn faster-whisper==1.2.1 psutil pillow sounddevice numpy pyinstaller \
             winrt-runtime winrt-Windows.Media.Ocr winrt-Windows.Globalization \
             winrt-Windows.Foundation winrt-Windows.Foundation.Collections
           python -c "from openwakeword.utils import download_models; download_models(model_names=['hey_jarvis'])"
@@ -24,6 +24,9 @@ jobs:
         run: |
           python -c "import numpy as np, heusk_stage1_test as t; m=t.load_model(); print('score', t.score_clip(m, np.zeros(40000, 'int16'))); print('\n'.join(l for l in t.system_report() if 'Microphone' not in l))"
           python -c "import heusk_stage1_test2; print('test2 import ok')"
+          python heusk_stage1_test3.py --resolve
+          powershell -NoProfile -Command "Add-Type -AssemblyName System.Speech; \$s=New-Object System.Speech.Synthesis.SpeechSynthesizer; \$f=New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000,[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,[System.Speech.AudioFormat.AudioChannel]::Mono); \$s.SetOutputToWaveFile('sample_en.wav',\$f); \$s.Speak('Hey Jarvis, search the second quest on my screen.'); \$s.Dispose()"
+          python -c "import heusk_stage1_test3 as t, faster_whisper; a=t.load_wav('sample_en.wav'); print('wav seconds', len(a)/16000)"
       - name: Build exe
         working-directory: stage1_test
         run: |
@@ -37,9 +40,14 @@ jobs:
             --hidden-import winrt.windows.media.ocr --hidden-import winrt.windows.globalization \
             --hidden-import winrt.windows.foundation --hidden-import winrt.windows.foundation.collections \
             heusk_stage1_test2.py
+          pyinstaller --noconfirm --onefile --windowed --name HeuskStage1Test3 \
+            --collect-all faster_whisper --collect-all ctranslate2 --add-data "sample_en.wav;." \
+            --hidden-import winrt.windows.media.ocr --hidden-import winrt.windows.globalization \
+            --hidden-import winrt.windows.foundation --hidden-import winrt.windows.foundation.collections \
+            heusk_stage1_test3.py
       - name: Publish release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release delete stage1-test -y --cleanup-tag || true
-          gh release create stage1-test stage1_test/dist/HeuskStage1Test.exe stage1_test/dist/HeuskStage1Test2.exe --prerelease \
-            --title "Stage 1 test tool" --notes "Test 1: wake-word and system check. Test 2: Mode B (personal voice filter). Not the Heusk app."
+          gh release create stage1-test stage1_test/dist/HeuskStage1Test.exe stage1_test/dist/HeuskStage1Test2.exe stage1_test/dist/HeuskStage1Test3.exe --prerelease \
+            --title "Stage 1 test tool" --notes "Test 1: wake-word and system check. Test 2: Mode B (personal voice filter). Test 3: LLM + Whisper benchmark. Not the Heusk app."
