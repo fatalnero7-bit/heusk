@@ -31,6 +31,9 @@ def test_vocabulary_correction(tmp_path):
     assert v.correct("cherche la 2e quête sur mon écran") == "cherche la 2e quête sur mon écran"
     assert v.correct("trouve la quête un échantillon de limon", ["Un échantillon de Limon"]) == \
         "trouve la quête Un échantillon de Limon"
+    assert v.correct("trouve moi le guide de farm AoE tank pour Paladin") == \
+        "trouve moi le guide de farm AoE tank pour Paladin"
+    assert v.correct("la quête dans les hinterland") == "la quête dans Les Hinterlands"
     assert 30 <= len(v.hotwords()) <= 50
     v.add_user_term("Krasus")
     assert "Krasus" in v.hotwords()

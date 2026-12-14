@@ -1,0 +1,1 @@
+Heusk 0.3.0: voice system (wake word "Hey Jarvis", shortcut, noise suppression, speech recognition, WoW vocabulary), normal window with taskbar button, quieter sounds. Installed copies update themselves.

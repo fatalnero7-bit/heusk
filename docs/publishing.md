@@ -18,6 +18,16 @@ secret in the repository.
 
 ## Publishing a version
 
+Normally nothing to do: when Claude merges a new version number into `main`, GitHub publishes the
+release automatically and installed copies update themselves. The manual steps below are only a fallback.
+
+## Rebuilding the WoW vocabulary
+
+Actions tab → **Build Heusk** → **Run workflow** → tick **Rebuild the WoW vocabulary** → **Run workflow**.
+About 15 minutes later a new version is published and Heusk updates itself.
+
+## Manual publishing (fallback)
+
 1. On the repository page, click **Releases** (right column) → **Draft a new release**.
 2. **Choose a tag** → type the version, e.g. `v0.2.0` (always `v` + three numbers, higher than the last one) → **Create new tag**.
 3. Title: the same text. Description: a short note of what changed.

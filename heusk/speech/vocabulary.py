@@ -98,8 +98,11 @@ class Vocabulary:
                     for k in range(i, i + n):
                         used[k] = True
                     continue
-                cutoff = 90 if n == 1 else 86
+                # a single word is only corrected into a long term, near-exactly ("guide" never becomes "guilde")
+                cutoff = 92 if n == 1 else 86
                 for pool in pools:
+                    if n == 1:
+                        pool = [t for t in pool if len(t) >= 8 and " " not in t]
                     if not pool:
                         continue
                     m = process.extractOne(span, pool, scorer=fuzz.ratio, processor=utils.default_process,

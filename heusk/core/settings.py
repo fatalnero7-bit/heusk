@@ -28,7 +28,7 @@ DEFAULTS: dict = {
     "speech": {"device": "gpu", "keep_loaded": True},
     "search": {"firefox_path": ""},
     "privacy": {"session_context": True, "inactivity_minutes": 30, "preferences_enabled": False},
-    "updates": {"check_at_startup": True, "check_daily": False},
+    "updates": {"check_at_startup": True, "check_daily": True},
     "logs": {"max_files": 5},
 }
 
