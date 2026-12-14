@@ -17,7 +17,6 @@ TABS = [
         ("general", "visibility", "Window visibility", "choice",
          [("activation", "Only when activated"), ("always", "Always visible"), ("background", "Background only")]),
         ("general", "monitor", "Interface monitor", "choice", [("second", "Second monitor (left side)"), ("primary", "Primary monitor")]),
-        ("general", "window_width", "Window width (px)", "int", (340, 700)),
         ("general", "hide_after_seconds", "Hide after a command (s)", "int", (2, 120)),
     ]),
     ("Microphone & noise", "Noise suppression is applied before the wake word and speech recognition.", [
@@ -40,6 +39,7 @@ TABS = [
         ("shortcut", "hotkey", "Global shortcut", "str", None),
         ("shortcut", "start_timeout_s", "Wait for speech (s)", "float", (1.0, 10.0)),
         ("shortcut", "sounds", "Discreet sound on activation / end", "bool", None),
+        ("shortcut", "sound_volume", "Sound volume (%)", "int", (1, 100)),
     ]),
     ("Speech & vocabulary", None, [
         ("speech", "device", "Speech recognition runs on", "choice", [("gpu", "GPU (fast, ~0.9 GB VRAM)"), ("cpu", "CPU (about 5 s per command)")]),

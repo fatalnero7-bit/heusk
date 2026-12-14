@@ -8,7 +8,8 @@ ACCENT = "#E8A23A"
 
 QSS = f"""
 * {{ font-family: "Segoe UI Variable Text", "Segoe UI"; font-size: 10pt; color: {TEXT}; }}
-#Root {{ background: {BG}; border: 1px solid {LINE}; border-radius: 14px; }}
+#Root {{ background: {BG}; }}
+QWidget#Main {{ background: {BG}; }}
 #Wordmark {{ font-family: "Segoe UI Variable Display", "Segoe UI"; font-size: 15pt; font-weight: 600;
              letter-spacing: 6px; color: {TEXT}; }}
 #Sub, #Hint {{ color: {MUTED}; font-size: 9pt; }}

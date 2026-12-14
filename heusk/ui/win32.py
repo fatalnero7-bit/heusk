@@ -1,6 +1,6 @@
-"""Win32 calls that keep Heusk from ever taking keyboard focus.
-WS_EX_NOACTIVATE: clicking or showing the window never activates it.
-Bringing it to the front uses SetWindowPos with SWP_NOACTIVATE only."""
+"""Win32 calls so that Heusk never takes keyboard focus by itself: showing and
+bringing the window to the front use SW_SHOWNOACTIVATE / SWP_NOACTIVATE only.
+The user can still click the window or its taskbar button to focus it."""
 import ctypes
 import sys
 
@@ -21,10 +21,10 @@ else:
     user32 = None
 
 
-def make_no_activate(hwnd: int) -> None:
+def dark_title_bar(hwnd: int) -> None:
     if user32:
-        style = user32.GetWindowLongPtrW(ctypes.c_void_p(hwnd), GWL_EXSTYLE)
-        user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
+        on = ctypes.c_int(1)  # DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 20, ctypes.byref(on), ctypes.sizeof(on))
 
 
 def show_front_no_focus(hwnd: int) -> None:

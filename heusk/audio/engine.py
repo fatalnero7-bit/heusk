@@ -171,7 +171,7 @@ class VoiceEngine(QObject):
         if source == "wake":
             self.stats.activations += 1
         if self.settings.get("shortcut", "sounds"):
-            sounds.play("start")
+            sounds.play("start", self.settings.get("shortcut", "sound_volume"))
         self.endpoint = CommandEndpoint(start_timeout=self.settings.get("shortcut", "start_timeout_s"))
         pre = list(self.preroll) if source == "wake" else []
         self.recording = pre
@@ -196,7 +196,7 @@ class VoiceEngine(QObject):
         audio = np.concatenate(self.recording) if self.recording else np.zeros(0, np.int16)
         self.recording, self.endpoint = None, None
         if self.settings.get("shortcut", "sounds"):
-            sounds.play("end")
+            sounds.play("end", self.settings.get("shortcut", "sound_volume"))
         if result == "timeout":
             self.busy = False
             if self.source == "wake":

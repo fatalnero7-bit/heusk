@@ -1,5 +1,5 @@
 """The Heusk window: left side of the second monitor, never takes keyboard focus."""
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QByteArray, Qt, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QPainter
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QPushButton, QVBoxLayout, QWidget)
@@ -67,13 +67,19 @@ class MainWindow(QWidget):
     add_word = Signal(str)
     cancel = Signal()
 
-    def __init__(self, width: int = 420):
-        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus)
+    geometry_changed = Signal(str)
+
+    def __init__(self, icon=None):
+        # Normal window: taskbar button, title bar, movable, resizable. The user may
+        # click it to give it focus; Heusk itself never activates it (present()).
+        super().__init__(None)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.setAttribute(Qt.WA_TranslucentBackground)
         self.setWindowTitle("Heusk")
-        self.setFixedWidth(width)
-        self._no_activate_applied = False
+        if icon:
+            self.setWindowIcon(icon)
+        self.setMinimumSize(340, 420)
+        self.resize(420, 680)
+        self._dark_applied = False
         self.last_command = ""
 
         root = QFrame(objectName="Root")
@@ -91,9 +97,7 @@ class MainWindow(QWidget):
         self.mute_btn.toggled.connect(self._on_mute)
         gear = QPushButton("⚙", objectName="Icon", toolTip="Settings")
         gear.clicked.connect(self.open_settings)
-        close = QPushButton("✕", objectName="Icon", toolTip="Hide (Heusk keeps running in the tray)")
-        close.clicked.connect(self.hide)
-        for b in (self.mute_btn, gear, close):
+        for b in (self.mute_btn, gear):
             b.setFocusPolicy(Qt.NoFocus)
             head.addWidget(b)
         lay.addLayout(head)
@@ -142,24 +146,35 @@ class MainWindow(QWidget):
         lay.addLayout(foot)
 
     # -- placement and focus-free display ------------------------------------
-    def place(self, monitor: str) -> None:
+    def place(self, monitor: str, saved: str = "") -> None:
+        if saved and self.restoreGeometry(QByteArray.fromBase64(saved.encode())):
+            if any(s.availableGeometry().intersects(self.frameGeometry()) for s in QGuiApplication.screens()):
+                return  # remembered position is still on a connected screen
         screens = QGuiApplication.screens()
         primary = QGuiApplication.primaryScreen()
         target = primary
         if monitor == "second":
             target = next((s for s in screens if s is not primary), primary)
         geo = target.availableGeometry()
-        self.setFixedHeight(min(geo.height() - 32, 680))
+        self.resize(self.width(), min(geo.height() - 48, 680))
         self.move(geo.left() + 16, geo.top() + 16)
+
+    def save_geometry(self) -> None:
+        self.geometry_changed.emit(bytes(self.saveGeometry().toBase64()).decode())
+
+    def closeEvent(self, e):  # title-bar X: hide to the tray, Heusk keeps running
+        self.save_geometry()
+        e.ignore()
+        self.hide()
 
     def present(self) -> None:
         """Show / bring to front without ever taking keyboard focus."""
         if not self.isVisible():
             self.show()  # WA_ShowWithoutActivating -> SW_SHOWNOACTIVATE
         hwnd = int(self.winId())
-        if not self._no_activate_applied:
-            win32.make_no_activate(hwnd)
-            self._no_activate_applied = True
+        if not self._dark_applied:
+            win32.dark_title_bar(hwnd)
+            self._dark_applied = True
         win32.show_front_no_focus(hwnd)
 
     # -- content -------------------------------------------------------------

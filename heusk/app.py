@@ -58,8 +58,10 @@ class HeuskApp(QObject):
         self.app, self.args = app, args
         self.settings = Settings()
         self.states = StateHolder()
-        self.window = MainWindow(self.settings.get("general", "window_width"))
-        self.window.place(self.settings.get("general", "monitor"))
+        self.window = MainWindow(QIcon(resource("heusk.ico")))
+        self.window.place(self.settings.get("general", "monitor"), self.settings.get("general", "geometry"))
+        self.window.geometry_changed.connect(self._save_geometry)
+        self._monitor = self.settings.get("general", "monitor")
         self.pending_update = None
         self._update_thread = None
         self.settings_dialog = None
@@ -91,8 +93,8 @@ class HeuskApp(QObject):
             if not self.settings.get("wake_word", "calibrated") or not components.installed(self.voice._need_cuda()):
                 QTimer.singleShot(1500, self.show_wizard)
 
-        QGuiApplication.instance().screenAdded.connect(lambda _: self.window.place(self.settings.get("general", "monitor")))
-        QGuiApplication.instance().screenRemoved.connect(lambda _: self.window.place(self.settings.get("general", "monitor")))
+        QGuiApplication.instance().screenRemoved.connect(
+            lambda _: self.window.place(self.settings.get("general", "monitor"), self.settings.get("general", "geometry")))
 
         if self.settings.get("general", "visibility") == "always":
             self.window.present()
@@ -137,6 +139,10 @@ class HeuskApp(QObject):
             self.hide_timer.stop()
         if self.states.is_idle() and self.pending_update:
             QTimer.singleShot(0, self._apply_update)
+
+    def _save_geometry(self, geo: str):
+        self.settings.set("general", "geometry", geo)
+        self.settings.save()
 
     def _auto_hide(self):
         if self.settings.get("general", "visibility") == "activation" and self.states.is_idle():
@@ -217,8 +223,9 @@ class HeuskApp(QObject):
 
     def _apply_settings(self):
         g = self.settings.data["general"]
-        self.window.setFixedWidth(g["window_width"])
-        self.window.place(g["monitor"])
+        if g["monitor"] != getattr(self, "_monitor", g["monitor"]):
+            self.window.place(g["monitor"])  # monitor changed: default position on the new one
+        self._monitor = g["monitor"]
         root = paths.install_root()
         if root:
             try:
@@ -299,6 +306,8 @@ class HeuskApp(QObject):
 
     def quit(self):
         log.info("Heusk exiting")
+        if self.window.isVisible():
+            self.window.save_geometry()
         self.voice.shutdown()
         self.hotkey.stop()
         self.tray.hide()

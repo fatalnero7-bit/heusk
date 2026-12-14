@@ -14,7 +14,9 @@ log = logging.getLogger("heusk.settings")
 DEFAULTS: dict = {
     "general": {
         "start_with_windows": False,
-        "visibility": "activation",  # always | activation | background
+        "visibility": "always",  # always | activation | background
+        "geometry": "",
+        "layout_version": 2,
         "monitor": "second",  # second | primary
         "window_width": 420,
         "hide_after_seconds": 8,
@@ -22,7 +24,7 @@ DEFAULTS: dict = {
     "microphone": {"device": "default", "noise_suppression": True, "engine": "rnnoise", "strength": 70},
     "wake_word": {"mode": "B", "base_gate": 0.1, "filter_threshold": 0.5, "ignore_seconds": 2.0, "calibrated": False},
     "local_ai": {"enabled": False, "context_tokens": 8192},
-    "shortcut": {"hotkey": "Ctrl+Alt+T", "start_timeout_s": 3.0, "sounds": True},
+    "shortcut": {"hotkey": "Ctrl+Alt+T", "start_timeout_s": 3.0, "sounds": True, "sound_volume": 15},
     "speech": {"device": "gpu", "keep_loaded": True},
     "search": {"firefox_path": ""},
     "privacy": {"session_context": True, "inactivity_minutes": 30, "preferences_enabled": False},
@@ -32,7 +34,7 @@ DEFAULTS: dict = {
 
 # Settings that may appear in a debug report (no paths, no device names).
 REPORTABLE = {
-    "general": ["start_with_windows", "visibility", "monitor", "window_width"],
+    "general": ["start_with_windows", "visibility", "monitor"],
     "microphone": ["noise_suppression", "engine", "strength"],
     "wake_word": ["mode", "base_gate", "filter_threshold", "ignore_seconds", "calibrated"],
     "local_ai": ["enabled", "context_tokens"],
@@ -66,7 +68,11 @@ class Settings:
         if not self.path.exists():
             return deepcopy(DEFAULTS)
         try:
-            return _merge(DEFAULTS, json.loads(self.path.read_text("utf-8")))
+            loaded = json.loads(self.path.read_text("utf-8"))
+            data = _merge(DEFAULTS, loaded)
+            if "layout_version" not in loaded.get("general", {}):  # files from 0.2: window now stays open
+                data["general"]["visibility"] = "always"
+            return data
         except (ValueError, OSError):
             bad = self.path.with_suffix(".corrupt.json")
             try:
