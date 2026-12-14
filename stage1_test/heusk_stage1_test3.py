@@ -55,7 +55,11 @@ def get_json(url):
 # ---------------------------------------------------------------- resolution (no download)
 def resolve_llama():
     rel = get_json("https://api.github.com/repos/ggml-org/llama.cpp/releases/latest")
-    a = [x for x in rel["assets"] if x["name"].endswith("bin-win-cpu-x64.zip")][0]
+    names = [x["name"] for x in rel["assets"]]
+    hits = [x for x in rel["assets"] if all(k in x["name"] for k in ("win", "cpu", "x64")) and x["name"].endswith(".zip")]
+    if not hits:
+        raise RuntimeError(f"no Windows CPU build in {rel['tag_name']}: {names}")
+    a = hits[0]
     return rel["tag_name"], a["browser_download_url"]
 
 
