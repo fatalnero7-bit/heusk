@@ -685,10 +685,11 @@ Parsing rules derived from this capture:
 - Level tags "[NN]" or "[NN+]" and suffixes "(Élite)", "(Donjon)" (and similar, e.g. "(Raid)", "(Groupe)") are removed from the search query.
 - A quest title can wrap onto a second line. Lines between a quest line and its first "-" objective line belong to the title and are joined.
 - Objective lines start with "- " and can wrap over several lines. They are all ignored.
-- Only a trailing "..." means the title is cut off. A leading "..." can be part of the real title ("... et un échantillon de Limon").
+- "..." can be part of the real title, at the end ("Un échantillon de Limon...") or the start ("... et un échantillon de Limon"): Heusk keeps it as read (user correction, Stage 5). A trailing "..." may also mean the title is cut off: the title is completed only when exactly one longer known title starts with it. ".." or "…" followed by 1-2 stray characters (the ∨ arrow read as text) is normalised to "...".
 - The "∨" collapse arrows on the right edge are ignored.
 - Title colour shows difficulty (green, yellow, orange, red). It is not needed for parsing but can help separate lines.
-- The apostrophe after "L" is often missing in the display or the OCR: "Laide" = "L'aide", "Linvocation" = "L'invocation", "Loeuf" = "L'œuf". Titles are matched against the full quest vocabulary (fuzzy matching) before building the query. Cut-off titles are completed the same way when possible.
+- The apostrophe after "L" is often missing in the display or the OCR: "Laide" = "L'aide", "Linvocation" = "L'invocation", "Loeuf" = "L'œuf". The apostrophe is added only when the vocabulary confirms the title; "La", "Le", "Les" and names like "Larion" are kept as read (Google handles the missing apostrophe).
+- Every quest-tracker capture is read with two image filters and the reading with the most quests is kept (green and red titles can vanish with one filter). An empty zone with an unknown name (header cut off at the bottom) is dropped.
 - The last zone can appear with no quests (cut off at the bottom) and the tracker can be scrolled. If the requested zone or quest is not visible, Heusk says so instead of guessing.
 - Example: "la 2e quête sur mon écran" (or "the second quest of Fossoyeuse") -> "[52] Un échantillon de Limon..." -> query "Un échantillon de Limon wow forever". "La 4e quête" -> "[50+] L'invocation de la Princesse (Élite)" -> query "L'invocation de la Princesse wow forever".
 

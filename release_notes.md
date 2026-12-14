@@ -1,1 +1,1 @@
-Heusk 0.5.1: the quest tracker area can now be drawn (the drawing screen receives mouse clicks while Settings is open).
+Heusk 0.5.2: quest tracker reading — titles kept as written ("...", "La", "Larion"), green/red titles found (two image filters), stray characters removed.

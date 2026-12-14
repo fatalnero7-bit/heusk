@@ -27,15 +27,18 @@ class Quest:
 class Zone:
     name: str
     quests: list[Quest] = field(default_factory=list)
+    known: bool = False  # name confirmed by the vocabulary, or read with its " -" marker
 
 
 def _clean_title(t: str) -> tuple[str, bool]:
+    """'...' can be part of a real title ('Un échantillon de Limon...', '... et un
+    échantillon de Limon'): it is kept. A trailing one may also mean 'cut off', so
+    it is flagged for an optional completion from the vocabulary."""
     t = SUFFIX.sub(" ", t)
     t = re.sub(r"\s+", " ", t).strip(" ,;:")
-    cut = bool(re.search(r"(\.\.\.|…)\s*$", t))
-    t = re.sub(r"\s*(\.\.\.|…)\s*$", "", t).strip()
-    t = re.sub(r"^(…)", "...", t)
-    return t, cut
+    t = re.sub(r"(\.{2,}|…)(\s+\S{1,2})?\s*$", "...", t)  # '..', '…', '.. Of' (arrow read as text)
+    t = re.sub(r"^(\.{2,}|…)\s*", "... ", t)
+    return t.strip(), t.endswith("...")
 
 
 def _fix_apostrophe(t: str) -> str:
@@ -50,9 +53,12 @@ def _proc(s: str) -> str:
 def _best(term: str, pool: list[str], cut: bool, cutoff: int) -> str | None:
     if not pool or not term:
         return None
-    if cut:  # completed from the vocabulary when one title starts like it
-        key = _proc(term)
-        starts = [p for p in pool if _proc(p).startswith(key)]
+    key = _proc(term)
+    exact = [p for p in pool if _proc(p) == key]
+    if exact:
+        return exact[0]
+    if cut:  # completed only when exactly one longer known title starts like it
+        starts = [p for p in pool if _proc(p).startswith(key) and len(_proc(p)) > len(key)]
         if len(starts) == 1:
             return starts[0]
     m = process.extractOne(term, pool, scorer=fuzz.ratio, processor=_proc, score_cutoff=cutoff)
@@ -75,8 +81,12 @@ def parse(lines: list[dict], zone_terms: list[str] | None = None, quest_terms: l
         nonlocal current
         if current and zones:
             raw = " ".join(current)
-            title, cut = _clean_title(_fix_apostrophe(raw))
-            fixed = _best(title, quest_terms or [], cut, 85)
+            title, cut = _clean_title(raw)
+            fixed = None
+            apos, _ = _clean_title(_fix_apostrophe(raw))
+            if apos != title:  # "Laide" -> "L'aide" only if the vocabulary knows it ("La", "Larion" stay)
+                fixed = _best(apos, quest_terms or [], cut, 85)
+            fixed = fixed or _best(title, quest_terms or [], cut, 85)
             zones[-1].quests.append(Quest(fixed or title, raw, cut and not fixed))
         current = []
 
@@ -89,7 +99,7 @@ def parse(lines: list[dict], zone_terms: list[str] | None = None, quest_terms: l
             close_title()
             icon_pending = True
             continue
-        m = TAG.search(text[:12])
+        m = TAG.search(text[:16])
         icon = ICON.match(text)
         if m or icon or (icon_pending and not DASH.match(text)):
             close_title()
@@ -105,17 +115,24 @@ def parse(lines: list[dict], zone_terms: list[str] | None = None, quest_terms: l
             continue
         is_left = l["x"] <= left + h
         looks_header = text.rstrip().endswith(("-", "–")) or (zone_terms and _best(text.rstrip(" -–"), zone_terms, False, 75))
-        if is_left and (looks_header or state != "title"):
+        if is_left:  # titles and objectives are indented: a left-aligned line is a zone header
             close_title()
             name = re.sub(r"\s*[-–]\s*$", "", text).strip()
-            zones.append(Zone(_best(name, zone_terms or [], False, 75) or name))  # OCR misreads gold text (e->c)
+            known = _best(name, zone_terms or [], False, 75)  # OCR misreads gold text (e->c)
+            zones.append(Zone(known or name, known=bool(known or looks_header)))
             state = "start"
             continue
         if state == "title":
             current.append(text)
         # else: wrapped objective line, ignored
     close_title()
-    return [z for z in zones if z.name != "?" or z.quests]
+    # an empty zone whose name is unknown is a header cut off at the bottom: dropped
+    return [z for z in zones if z.quests or (z.known and z.name != "?")]
+
+
+def best_reading(readings: list[list["Zone"]]) -> list["Zone"]:
+    """Several OCR passes (image filters): keep the one with the most quests."""
+    return max(readings, key=lambda zs: (len(all_quests(zs)), sum(z.known for z in zs)), default=[])
 
 
 def all_quests(zones: list[Zone]) -> list[tuple[Zone, Quest]]:

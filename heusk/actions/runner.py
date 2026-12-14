@@ -89,14 +89,13 @@ class ActionRunner(QObject):
         def work():
             nonlocal img
             try:
-                for enhance in (True, False):
+                readings = []
+                for enhance in (True, False):  # both filters: green/red text can vanish with one of them
                     data, w, h = capture.to_bgra(img, 2.0, enhance)
                     lines = ocr.recognize(data, w, h, "fr-FR")
                     del data
-                    zones = tracker.parse(lines, terms, terms)
-                    if tracker.all_quests(zones):
-                        return zones
-                return zones
+                    readings.append(tracker.parse(lines, terms, terms))
+                return tracker.best_reading(readings)
             finally:
                 img = None
                 gc.collect()
