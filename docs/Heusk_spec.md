@@ -238,6 +238,7 @@ The user chooses the mode in Settings > Wake word. Both modes use the same ~10 r
 - False activations per hour have not been measured (the user will not run a dedicated test). Heusk measures them during normal use with the counter (section 7D). Mode C is needed only if they turn out too frequent.
 - Mode B limitation: the filter reduces false activations, but it cannot make the base model react to "ey Jarvis" if the base model does not already react to it.
 - Mode C downloads its training kit (~1.5-2 GB) only when selected. Settings option: keep the kit for faster retraining, or delete it after training.
+- Mode C is postponed (user decision, Stage 3): shown in Settings as "not yet available", built only if the false-activation counter shows too many.
 - Mode C is the most technically risky part (old, pinned dependencies in the openWakeWord training pipeline; limited Windows support). Fallback if it fails: sherpa-onnx open-vocabulary keyword spotting + the personal filter.
 - Switching modes never deletes the other mode's model. The user can switch back at any time.
 
@@ -1064,7 +1065,9 @@ When a requirement is technically impossible or cannot be guaranteed, explain th
 - Quest commands read the WoW quest tracker area (section 13).
 - Training recordings: kept (locally, encrypted, with permission) because the Mode B filter and retraining need them (section 7E).
 - Disk space: about 3 GB base install (estimate; the CUDA 12 libraries for Whisper are about 1.2 GB compressed and more once unpacked, plus the Whisper model at about 1.6 GB, so the real figure may be higher, measured in Stage 7); about 7 GB with the optional LLM; Mode C training kit adds 2 GB or more temporarily (deleted after training by default). Accepted.
-- Built-in LLM: optional, off by default, downloaded and installed with a button in Settings > Local AI (section 4).
+- Built-in LLM: optional, off by default, downloaded and installed with a button in Settings > Local AI (section 4). When enabled, it stays loaded in RAM (about 5.5 GB) for instant answers (user decision, Stage 4 planning).
+- Clarification questions (section 10C): after asking one, Heusk listens for 5 seconds without needing the wake word, with the activation sound (user decision, Stage 4 planning).
+- Whisper stays loaded in GPU memory (about 0.9 GB); Settings can switch to loading it per command (user decision, Stage 3).
 - Stage 1 results (Dec 2026): wake-word Mode B confirmed as default (pretrained model reacts weakly to "ey Jarvis"; personal filter scores 0.69-0.96 on the user's voice). LLM: Qwen3.5-4B Q4_K_M (unsloth GGUF + BF16 mmproj) chosen over Qwen3-VL-4B: faster (about 15 s per 1280 px screenshot vs 16 s; 25 s vs 31 s full res), less RAM (about 5.5-6 GB at 16k context vs 7.3-8 GB), similar quality. Screenshots are downscaled to 1280 px wide by default. Whisper large-v3-turbo: 0.4-0.55 s per command on GPU (+0.9 GB VRAM); 4.8 s on CPU (fallback only). Primary monitor 1920x1080; V-Cache on logical CPUs 0-15, Heusk uses 16-31; French OCR installed; microphone is a HyperX QuadCast (desk mic).
 - Quest commands: "Hey Jarvis, cherche la Xe quête sur mon écran" plus natural variations; two-pass recognition, no screen capture before the command (sections 5 and 13).
 - Accepted recommendations: 30-50 Whisper hotwords plus fuzzy correction; optional 20-second normal-speech recording for the Mode B filter; Stage 1 LLM benchmark against newer small Qwen vision models.
@@ -1143,3 +1146,30 @@ Decision: GPU by default. CPU is a fallback only (about 5 s per command).
 ### Test tools
 
 Source code: `stage1_test/` in the GitHub repository fatalnero7-bit/heusk. Built by GitHub Actions; release tag `stage1-test`. Kept for reference only, not to be run again.
+
+## 25. Stage 2 and 3 results (14 December 2026)
+
+Both stages are complete and tested by the user. Repository: fatalnero7-bit/heusk, branch main.
+
+### Stage 2: core application
+- Python 3.12 + PySide6, built by GitHub Actions (PyInstaller), Inno Setup installer: per-user install in %LOCALAPPDATA%\Programs\Heusk, no administrator rights.
+- Versioned install: Heusk.exe (launcher) starts app\<version>\HeuskCore.exe. An update is unpacked next to the running version and switched atomically; after 3 failed starts the launcher returns to the previous version.
+- Windowless updater; packages accepted only with a valid ed25519 signature (private key: HEUSK_SIGNING_KEY Actions secret).
+- Settings in %APPDATA%\Heusk (private to the Windows account; sensitive files also DPAPI-encrypted); logs in %LOCALAPPDATA%\Heusk\logs (5 x 2 MB, user content dropped unless detailed debug); debug report zip; single instance; tray icon.
+- Tests: unit tests pass in CI. Focus test on the user's PC: PASSED (Heusk never took keyboard focus).
+
+### Stage 3: voice system
+- Audio: sounddevice (WASAPI, 48 kHz) -> RNNoise (from the pyrnnoise wheel) or DeepFilterNet (official libDF C API, built in CI) -> soxr to 16 kHz.
+- Wake word: openWakeWord 0.6.0, Mode B. Shortcut: Windows RegisterHotKey (Ctrl+Alt+T). VAD: Silero (shipped with faster-whisper). Speech: faster-whisper large-v3-turbo on the GPU. Vocabulary correction: rapidfuzz.
+- Setup wizard: one-time download (CUDA 12 DLLs from PyPI + Whisper model from Hugging Face, about 2.8 GB, SHA-256 checked, resumable), microphone check, 10 recordings, optional 20 s of speech, training, validation, permission to keep recordings.
+- Vocabulary: 25,182 terms built from wago.tools (default product) plus slang, classes and specialisations (version 0.3.1).
+- CPU pinning confirmed on the user's PC (affinity mask 0xffff0000 = logical CPUs 16-31).
+- User tests: the wake word activates on the first try (personal filter scores 0.59-0.92, threshold 0.50); French commands are transcribed correctly (e.g. "Cherche la deuxième quête de mon écran").
+- Bugs found in user tests and fixed (0.3.0-0.3.3): Whisper inventing text on silence; "guide" corrected into "guilde"; phantom re-activations (detector not fed while recording); the end of "Jarvis" cancelling listening. See sections 5, 6C and 15.
+- Updates: releases 0.3.0 to 0.3.3 published automatically; the installed copy updated itself each time (first end-to-end update test passed).
+- Window changes requested after testing: normal window with taskbar button, title bar, movable and resizable, opens at startup, never auto-hides; quieter activation sound with a volume setting (sections 6C, 8).
+
+### Still to measure (during normal use or Stage 6, never in a dedicated user test)
+- False activations per hour (counter in Settings > Wake word).
+- Frame hitches in WoW from Whisper on the GPU; VRAM use while gaming.
+
