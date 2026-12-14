@@ -17,6 +17,7 @@ DEFAULTS: dict = {
         "visibility": "always",  # always | activation | background
         "geometry": "",
         "layout_version": 2,
+        "wide_width": 1000,
         "monitor": "second",  # second | primary
         "window_width": 420,
         "hide_after_seconds": 8,
@@ -26,7 +27,7 @@ DEFAULTS: dict = {
     "local_ai": {"enabled": False, "context_tokens": 8192},
     "shortcut": {"hotkey": "Ctrl+Alt+T", "start_timeout_s": 3.0, "sounds": True, "sound_volume": 15},
     "speech": {"device": "gpu", "keep_loaded": True},
-    "search": {"firefox_path": ""},
+    "search": {"firefox_path": "", "tracker_rect": "", "screen_mode": "ocr"},
     "privacy": {"session_context": True, "inactivity_minutes": 30, "preferences_enabled": False},
     "updates": {"check_at_startup": True, "check_daily": True},
     "logs": {"max_files": 5},
@@ -42,6 +43,7 @@ REPORTABLE = {
     "speech": ["device", "keep_loaded"],
     "privacy": ["session_context", "inactivity_minutes", "preferences_enabled"],
     "updates": ["check_at_startup", "check_daily"],
+    "search": ["tracker_rect", "screen_mode"],
 }
 
 

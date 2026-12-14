@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 from .audio.capture import input_devices
 from .audio.engine import VoiceEngine
 from .core import cpu, debug_report, install_layout, logging_setup, paths, update_check, winutil
+from .actions.runner import ActionRunner
 from .brain import llm as llm_mod
 from .brain.brain import Brain
 from .core.hotkey import GlobalHotkey
@@ -95,6 +96,11 @@ class HeuskApp(QObject):
         import threading
         self._brain_lock = threading.Lock()
         self.brain_done.connect(self._show_outcome)
+        self._lang = "fr"
+        self.runner = ActionRunner(self)
+        self.window.pane_factory = self._make_google_pane
+        self.window.wide_width = self.settings.get("general", "wide_width")
+        self.window.wide_width_changed.connect(lambda w: (self.settings.set("general", "wide_width", w), self.settings.save()))
         if self.settings.get("local_ai", "enabled") and llm_mod.installed() and not args.demo:
             self.start_llm()
         self.window.context_label.setText(self.brain.context.summary())
@@ -178,7 +184,15 @@ class HeuskApp(QObject):
         elif self.states.state is State.ERROR:
             self.states.set(State.STANDBY, self._idle_hint())
 
+    def _make_google_pane(self, parent):
+        from .ui.google_pane import GooglePane
+        pane = GooglePane(parent)
+        pane.results.connect(self.runner.on_results)
+        pane.open_link.connect(lambda url: self.runner.open_url(url))
+        return pane
+
     def on_command(self, text: str, lang: str):
+        self._lang = lang
         self.window.set_last_command(text)
         self.window.add_result(f"Heard ({lang.upper()}): {text}")
         self._think(text)
@@ -196,8 +210,10 @@ class HeuskApp(QObject):
     def _show_outcome(self, o):
         self.window.add_result(o.message)
         self.window.context_label.setText(self.brain.context.summary())
-        # Stage 5 carries out o.action (Google window, Firefox, screen reading).
-        self.states.set(State.COMPLETED if o.understood else State.ERROR, o.message)
+        if o.action:
+            self.runner.run(o, self._lang)
+        else:
+            self.states.set(State.COMPLETED if o.understood else State.ERROR, o.message)
         if o.listen_again:
             QTimer.singleShot(300, lambda: self.voice.listen_followup(5.0))
 
@@ -369,6 +385,13 @@ def main(argv=None) -> int:
     p.add_argument("--demo", type=int, default=0, help="cycle states for N seconds (focus test)")
     args = p.parse_args(argv)
 
+    # Chromium (Google window) without the GPU: the game keeps it. Must be set before Qt starts.
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = ("--disable-gpu --disable-gpu-compositing --disable-background-networking "
+                                               "--disable-component-update --disable-sync --no-pings")
+    try:
+        import PySide6.QtWebEngineWidgets  # noqa: F401  (must be imported before QApplication)
+    except ImportError:
+        pass
     app = QApplication(sys.argv[:1])
     app.setQuitOnLastWindowClosed(False)
     app.setStyleSheet(QSS)

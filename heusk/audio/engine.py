@@ -275,6 +275,14 @@ class VoiceEngine(QObject):
         log.debug("command text: %s", corrected, extra={"sensitive": True})
         self.command.emit(corrected, lang)
 
+    def transcribe_with_hints(self, hints: list[str]) -> str | None:
+        """Second pass for quest commands: the same command audio (RAM), with the quest
+        tracker's names as Whisper hints. Called from a worker thread."""
+        if self.last_audio is None or self.whisper.model is None:
+            return None
+        text, _ = self.whisper.transcribe(self.last_audio, (hints + self.vocab.hotwords())[:50])
+        return self.vocab.correct(WAKE_PREFIX.sub("", text).strip(), hints)
+
     def retranscribe_last(self) -> bool:
         if self.last_audio is None or self.busy:
             return False

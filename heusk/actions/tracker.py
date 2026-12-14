@@ -1,0 +1,132 @@
+"""World of Warcraft quest tracker (EllesmereUI) parser, from Windows OCR lines.
+Rules: spec section 13. Zone headers are left-aligned (and end with " -"),
+quest lines carry a level tag "[NN]" / "[NN+]" after a status icon, titles may
+wrap, objective lines start with "-" and are ignored."""
+import re
+from dataclasses import dataclass, field
+
+from rapidfuzz import fuzz, process, utils
+
+TAG = re.compile(r"\[\s*([0-9OolI|]{1,3})\s*\+?\s*\]")
+SUFFIX = re.compile(r"\s*\((?:[ÉE]lite|Elite|Donjon|Dungeon|Raid|Groupe|Group|H[ée]ro[iï]que|Heroic|PvP|JcJ)\)\s*", re.I)
+DASH = re.compile(r"^[\-–—~•]\s*")
+
+
+@dataclass
+class Quest:
+    title: str          # cleaned title used for the search
+    raw: str            # as read
+    cut: bool = False   # ended with "..." (cut off on screen)
+
+
+@dataclass
+class Zone:
+    name: str
+    quests: list[Quest] = field(default_factory=list)
+
+
+def _clean_title(t: str) -> tuple[str, bool]:
+    t = SUFFIX.sub(" ", t)
+    t = re.sub(r"\s+", " ", t).strip(" ,;:")
+    cut = bool(re.search(r"(\.\.\.|…)\s*$", t))
+    t = re.sub(r"\s*(\.\.\.|…)\s*$", "", t).strip()
+    t = re.sub(r"^(…)", "...", t)
+    return t, cut
+
+
+def _fix_apostrophe(t: str) -> str:
+    """EllesmereUI / OCR drop the apostrophe after L: 'Laide' -> "L'aide" (verified by fuzzy match later)."""
+    return re.sub(r"^L(?=[aeiouyéèêœh])", "L'", t)
+
+
+def _best(term: str, pool: list[str], cut: bool, cutoff: int) -> str | None:
+    if not pool or not term:
+        return None
+    if cut:  # completed from the vocabulary when one title starts like it
+        key = utils.default_process(term)
+        starts = [p for p in pool if utils.default_process(p).startswith(key)]
+        if len(starts) == 1:
+            return starts[0]
+    m = process.extractOne(term, pool, scorer=fuzz.ratio, processor=utils.default_process, score_cutoff=cutoff)
+    return m[0] if m else None
+
+
+def parse(lines: list[dict], zone_terms: list[str] | None = None, quest_terms: list[str] | None = None) -> list[Zone]:
+    if not lines:
+        return []
+    h = sorted(l["h"] for l in lines)[len(lines) // 2] or 10
+    plain = [l for l in lines if not TAG.search(l["text"]) and not DASH.match(l["text"].strip())]
+    left = min((l["x"] for l in plain), default=min(l["x"] for l in lines))
+    zones: list[Zone] = []
+    state = "start"  # start | title | objective
+    current: list[str] = []  # wrapped title parts
+
+    def close_title():
+        nonlocal current
+        if current and zones:
+            raw = " ".join(current)
+            title, cut = _clean_title(_fix_apostrophe(raw))
+            fixed = _best(title, quest_terms or [], cut, 85)
+            zones[-1].quests.append(Quest(fixed or title, raw, cut and not fixed))
+        current = []
+
+    for l in lines:
+        text = l["text"].strip()
+        if not text or "∨" == text:
+            continue
+        text = re.sub(r"\s*[∨v]\s*$", "", text) if text.endswith("∨") else text
+        m = TAG.search(text)
+        if m:
+            close_title()
+            if not zones:
+                zones.append(Zone("?"))
+            current = [text[m.end():].strip()]
+            state = "title"
+            continue
+        if DASH.match(text):
+            close_title()
+            state = "objective"
+            continue
+        is_left = l["x"] <= left + h
+        looks_header = text.rstrip().endswith(("-", "–")) or (zone_terms and _best(text.rstrip(" -–"), zone_terms, False, 85))
+        if is_left and (looks_header or state != "title"):
+            close_title()
+            name = re.sub(r"\s*[-–]\s*$", "", text).strip()
+            zones.append(Zone(_best(name, zone_terms or [], False, 85) or name))
+            state = "start"
+            continue
+        if state == "title":
+            current.append(text)
+        # else: wrapped objective line, ignored
+    close_title()
+    return [z for z in zones if z.name != "?" or z.quests]
+
+
+def all_quests(zones: list[Zone]) -> list[tuple[Zone, Quest]]:
+    return [(z, q) for z in zones for q in z.quests]
+
+
+def pick(zones: list[Zone], index: int, zone: str | None) -> tuple[Quest | None, str]:
+    """Quest number `index` (1-based, -1 = last) from the top, or within `zone`.
+    Returns (quest, message when not found)."""
+    if zone:
+        names = [z.name for z in zones]
+        m = process.extractOne(zone, names, scorer=fuzz.WRatio, processor=utils.default_process, score_cutoff=80)
+        if not m:
+            return None, f"Zone “{zone}” is not visible in the quest tracker."
+        pool = zones[names.index(m[0])].quests
+        where = f"under {m[0]}"
+    else:
+        pool = [q for _, q in all_quests(zones)]
+        where = "in the quest tracker"
+    if not pool:
+        return None, f"No quest is visible {where}."
+    if index == -1:
+        return pool[-1], ""
+    if 1 <= index <= len(pool):
+        return pool[index - 1], ""
+    return None, f"Only {len(pool)} quest{'s' if len(pool) > 1 else ''} visible {where}: there is no quest {index}."
+
+
+def query_for(quest: Quest, video: bool) -> str:
+    return f"{quest.title} wow forever" + (" video" if video else "")

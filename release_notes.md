@@ -1,1 +1,1 @@
-Heusk 0.4.2: the "Heard (FR/EN)" label now follows the words actually recognised.
+Heusk 0.5.0: commands are carried out — Google results inside the Heusk window (numbered), links in Firefox, quest tracker reading, screen reading (OCR or local AI).

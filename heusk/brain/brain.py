@@ -23,6 +23,7 @@ class Outcome:
     action: tuple | None = None       # Stage 5: ("google", query) / ("firefox", n|url) / ("screen", mode)
     listen_again: bool = False        # a question was asked: listen 5 s without the wake word
     understood: bool = True
+    task: object = None               # the session task this command belongs to
 
 
 class Brain:
@@ -104,4 +105,5 @@ class Brain:
                   "open_link": ("firefox_link", c.index),
                   "open_site": ("firefox_url", c.site),
                   "read_screen": ("screen", c.mode)}.get(c.intent)
-        return Outcome("Understood: " + c.describe() + (" — via local AI" if c.source == "llm" else ""), c, action)
+        return Outcome("Understood: " + c.describe() + (" — via local AI" if c.source == "llm" else ""), c, action,
+                       task=res.task)

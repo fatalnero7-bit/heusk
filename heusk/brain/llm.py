@@ -180,6 +180,27 @@ class LocalLLM:
                        mode=out.get("mode") or ("read" if out["intent"] == "read_screen" else None),
                        followup=bool(out.get("followup")), source="llm")
 
+    def describe(self, png: bytes, lang: str = "fr") -> str | None:
+        """Screenshot analysis (AI screen mode). The image stays in RAM and only goes to
+        the local llama-server on 127.0.0.1."""
+        import base64
+        prompt = ("Décris cet écran en 3 à 5 phrases, puis liste le texte important que tu vois."
+                  if lang == "fr" else "Describe this screen in 3 to 5 sentences, then list the important text you see.")
+        body = {"messages": [{"role": "user", "content": [
+                    {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(png).decode()}},
+                    {"type": "text", "text": prompt}]}],
+                "temperature": 0.2, "max_tokens": 300, "chat_template_kwargs": {"enable_thinking": False}}
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}/v1/chat/completions",
+                                         json.dumps(body).encode(), {"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=180) as r:
+                return json.loads(r.read())["choices"][0]["message"]["content"].strip()
+        except Exception as e:
+            log.warning("screen analysis failed: %s", type(e).__name__)
+            return None
+        finally:
+            del png, body
+
     def raw(self, text: str) -> dict | None:
         body = {"messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": text}],
                 "temperature": 0, "max_tokens": 160, "chat_template_kwargs": {"enable_thinking": False},

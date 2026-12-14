@@ -1,7 +1,7 @@
 name: Build Heusk
 on:
   push:
-    branches: [main, stage2, stage3, stage4]
+    branches: [main, stage2, stage3, stage4, stage5]
     paths-ignore: ["stage1_test/**", ".github/workflows/stage1-test.yml", "**.md"]
   release:
     types: [published]
@@ -61,6 +61,10 @@ jobs:
           cp "$(python -c "import importlib.util as u; print(u.find_spec('pyrnnoise').submodule_search_locations[0])")/rnnoise.dll" native/
           python -c "from openwakeword.utils import download_models; download_models(model_names=['hey_jarvis'])"
           ls -la native
+      - name: French OCR language (for the quest tracker test)
+        continue-on-error: true
+        shell: pwsh
+        run: Add-WindowsCapability -Online -Name "Language.OCR~~~fr-FR~0.0.1.0" | Out-Null
       - name: Cache local-AI test files
         uses: actions/cache@v4
         with: { path: ci_llm, key: ci-llm-b13171-qwen05-v1 }
@@ -94,6 +98,7 @@ jobs:
             --add-data "assets;assets" --add-data "heusk/data;heusk/data" --add-binary "native/*.dll;native" \
             --add-data "native/DeepFilterNet3_onnx.tar.gz;native" --collect-all openwakeword \
             --collect-data faster_whisper --collect-binaries ctranslate2 --collect-submodules sklearn \
+            --collect-submodules winrt --hidden-import PySide6.QtWebEngineWidgets \
             --exclude-module tkinter heusk/__main__.py
           pyinstaller --noconfirm --onefile --windowed --name Heusk --icon assets/heusk.ico --paths . tools/launcher.py
           pyinstaller --noconfirm --onefile --windowed --name HeuskUpdater --icon assets/heusk.ico --paths . tools/updater.py

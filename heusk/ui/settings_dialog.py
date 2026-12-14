@@ -45,8 +45,9 @@ TABS = [
         ("speech", "device", "Speech recognition runs on", "choice", [("gpu", "GPU (fast, ~0.9 GB VRAM)"), ("cpu", "CPU (about 5 s per command)")]),
         ("speech", "keep_loaded", "Keep the speech model loaded (instant replies)", "bool", None),
     ]),
-    ("Search & Firefox", "Active from Stage 5.", [
+    ("Search & Firefox", "Google opens inside the Heusk window (private: nothing kept). Results open in your Firefox. The quest tracker area is read only after a quest command.", [
         ("search", "firefox_path", "Firefox path (empty = detect)", "str", None),
+        ("search", "screen_mode", "“Read my screen” uses", "choice", [("ocr", "Text recognition (OCR, instant)"), ("ai", "Local AI description (about 15 s, needs Local AI)")]),
     ]),
     ("Privacy & context", "Session context lives in RAM only and is cleared when Heusk closes. Preferences are kept only when you ask (“retiens que…”) and confirm.", [
         ("privacy", "session_context", "Session context (RAM only)", "bool", None),

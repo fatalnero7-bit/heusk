@@ -33,7 +33,7 @@ def test_settings_corrupt_and_wrong_types(tmp_path):
 
 def test_report_has_no_paths(tmp_path):
     rep = Settings(tmp_path / "s.json").reportable()
-    assert "search" not in rep and "hotkey" not in rep.get("shortcut", {})
+    assert "firefox_path" not in rep.get("search", {}) and "hotkey" not in rep.get("shortcut", {})
 
 
 # -- logs ---------------------------------------------------------------------

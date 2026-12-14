@@ -107,7 +107,7 @@ class ContextManager:
         cands = self._candidates()
         if not cands:
             what = "search results to open" if cmd.intent == "open_link" else "current task to refer to"
-            return Resolution(None, message=f"There is no {what} yet: please say the full request.")
+            return Resolution(None, message=f"There are no {what} yet: please say the full request." if cmd.intent == "open_link" else f"There is no {what} yet: please say the full request.")
         if len(cands) > 1 and not self._explicit_target(cmd):
             self.pending = (cmd, cands[:2])
             a, b = cands[0].subject, cands[1].subject

@@ -177,4 +177,38 @@ def build_extras(app) -> dict:
         v.addLayout(row(btn("Save preferences", save), btn("Delete all preferences", delete),
                         btn("Clear session now", app.clear_session)))
 
-    return {"Wake word": wake, "Speech & vocabulary": speech, "Local AI": local_ai, "Privacy & context": privacy}
+    def search(v, dlg):
+        from ..actions import capture, firefox, ocr
+        from .area_select import AreaSelector
+        ff = firefox.find_firefox(st.get("search", "firefox_path"))
+        v.addWidget(QLabel(f"Firefox: {ff or 'not found (set the path above)'}", objectName="Hint", wordWrap=True))
+        info = QLabel(objectName="Hint", wordWrap=True)
+
+        def show_rect():
+            r = st.get("search", "tracker_rect")
+            info.setText("Quest tracker area: " + ("set." if r else "<b>not set</b> (quest commands need it)."))
+        show_rect()
+
+        def select():
+            img = capture.grab()
+            cur = None
+            try:
+                cur = tuple(float(x) for x in st.get("search", "tracker_rect").split(","))
+            except ValueError:
+                pass
+            sel = AreaSelector(img, cur)
+            sel.selected.connect(lambda r: (st.set("search", "tracker_rect", ",".join(f"{x:.4f}" for x in r)),
+                                            st.save(), show_rect()))
+            sel.showFullScreen()
+            dlg._selector = sel  # keep it alive
+
+        def test():
+            app.runner.read_tracker(lambda zones: QMessageBox.information(
+                dlg, "Quest tracker", "Could not read the tracker." if isinstance(zones, Exception) else
+                ("\n".join(f"{z.name}: " + ", ".join(q.title for q in z.quests) for z in zones) or "No quest found.")
+                + f"\n\nOCR languages: {', '.join(ocr.languages()) or 'none'}"))
+
+        v.addLayout(row(btn("Select quest tracker area", select), btn("Test reading", test)))
+        v.addWidget(info)
+
+    return {"Search & Firefox": search, "Wake word": wake, "Speech & vocabulary": speech, "Local AI": local_ai, "Privacy & context": privacy}

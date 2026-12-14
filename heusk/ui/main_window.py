@@ -68,6 +68,7 @@ class MainWindow(QWidget):
     cancel = Signal()
 
     geometry_changed = Signal(str)
+    wide_width_changed = Signal(int)
 
     def __init__(self, icon=None):
         # Normal window: taskbar button, title bar, movable, resizable. The user may
@@ -83,9 +84,14 @@ class MainWindow(QWidget):
         self.last_command = ""
 
         root = QFrame(objectName="Root")
-        outer = QVBoxLayout(self)
+        outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(root)
+        self.root = root
+        self.pane = None           # Google results, created on the first search
+        self.pane_factory = None   # set by the app (connects the pane's signals)
+        self.wide_width = 1000
+        self._narrow = None
         lay = QVBoxLayout(root)
         lay.setContentsMargins(18, 16, 18, 16)
         lay.setSpacing(12)
@@ -159,7 +165,32 @@ class MainWindow(QWidget):
         self.resize(self.width(), min(geo.height() - 48, 680))
         self.move(geo.left() + 16, geo.top() + 16)
 
+    # -- Google results inside the window ------------------------------------------
+    def google(self):
+        if self.pane is None:
+            self.pane = self.pane_factory(self)
+            self.layout().addWidget(self.pane, 1)
+            self.pane.closed.connect(self.hide_google)
+        if not self.pane.isVisible():
+            self._narrow = self.width()
+            self.root.setFixedWidth(self._narrow)
+            self.pane.show()
+            self.resize(max(self.wide_width, self._narrow + 480), self.height())
+        return self.pane
+
+    def hide_google(self):
+        if self.pane is None or not self.pane.isVisible():
+            return
+        self.wide_width = self.width()
+        self.wide_width_changed.emit(self.wide_width)
+        self.pane.hide()
+        self.root.setMinimumWidth(0)
+        self.root.setMaximumWidth(16777215)
+        self.resize(self._narrow or 420, self.height())
+
     def save_geometry(self) -> None:
+        if self.pane is not None and self.pane.isVisible():
+            self.hide_google()  # remembered position/size are always the narrow ones
         self.geometry_changed.emit(bytes(self.saveGeometry().toBase64()).decode())
 
     def closeEvent(self, e):  # title-bar X: hide to the tray, Heusk keeps running

@@ -27,11 +27,13 @@ def dark_title_bar(hwnd: int) -> None:
         ctypes.windll.dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 20, ctypes.byref(on), ctypes.sizeof(on))
 
 
-def show_front_no_focus(hwnd: int) -> None:
-    """Show above other windows (e.g. Firefox) without taking keyboard focus."""
+def show_front_no_focus(hwnd: int, restore: bool = True) -> None:
+    """Show above other windows (e.g. Firefox) without taking keyboard focus.
+    restore=False: never change the window's state (used for Firefox)."""
     if not user32:
         return
-    user32.ShowWindow(ctypes.c_void_p(hwnd), SW_SHOWNOACTIVATE)
+    if restore:
+        user32.ShowWindow(ctypes.c_void_p(hwnd), SW_SHOWNOACTIVATE)
     flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW
     user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags)
     user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags)
