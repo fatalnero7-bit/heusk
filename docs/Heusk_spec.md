@@ -1072,6 +1072,7 @@ When a requirement is technically impossible or cannot be guaranteed, explain th
 - Quest commands: "Hey Jarvis, cherche la Xe quête sur mon écran" plus natural variations; two-pass recognition, no screen capture before the command (sections 5 and 13).
 - Accepted recommendations: 30-50 Whisper hotwords plus fuzzy correction; optional 20-second normal-speech recording for the Mode B filter; Stage 1 LLM benchmark against newer small Qwen vision models.
 - Search results are numbered for voice selection; ads and videos are excluded.
+- Google results are shown inside the main Heusk window (user decision, Stage 5): the window widens to the right (about 1000 px, remembered) when a search runs and shrinks back with "Close results".
 - Noise suppression: RNNoise and DeepFilterNet, switchable.
 - Updates: GitHub Releases, public repository; releases published automatically from the main branch, installed copies update themselves (section 21).
 - After Stage 3 test: command recording starts after the wake word; low-confidence and invented Whisper text dropped; French unless clearly English; stricter single-word vocabulary correction (sections 5, 6C, 15).
@@ -1186,3 +1187,12 @@ Both stages are complete and tested by the user. Repository: fatalnero7-bit/heus
 - User tests: rules and local AI both work; local AI ready in about 2 s, a fallback answer takes about 4 s.
 - Fixes: two commands in one sentence ("cherche talent paladin et ouvre le lien 2") are split on et/puis/and/then before a command verb and carried out in order; "trouve moins…" right after a search verb is read as "trouve-moi…" (frequent Whisper confusion); video wording ("une vidéo pour/qui explique…") is removed from the search text (video is a flag); the local AI keeps the user's language and words, never translates or adds words; the "Heard (FR/EN)" label follows the words actually recognised.
 - Stable point: branch stable-0.4.0 (code) + release v0.4.0 (installer), kept unchanged.
+
+## 27. Stage 5 (14 December 2026, version 0.5.0)
+
+- Google: QtWebEngine pane inside the Heusk window, off-the-record profile (memory cache, no persistent cookies), Chromium without GPU, background networking/sync/pings disabled. The pane's only input is the query string. Consent answered "Tout refuser"/"Reject all". A script numbers organic results only (ads, video carousels, shopping, "People also ask" skipped; duplicates and Google-internal links skipped). Clicked results and "ouvre le lien N" open in Firefox. The window comes to the front without focus when results are ready.
+- Firefox: found via the registry (App Paths) or the settings path; `firefox.exe -new-tab <url>` (http/https only); LockSetForegroundWindow before launching, then the Firefox window is raised with SWP_NOACTIVATE (never moved, resized or restored); lock released after 3 s.
+- Quest tracker: rectangle drawn once in Settings > Search & Firefox (fractions of the primary monitor), "Test reading" button. Capture of that rectangle only, in RAM; upscaled 2x, brightest-channel contrast enhancement, Windows OCR fr-FR; parser tolerant to real OCR mistakes ("[52)", "(50+1", icons read as "Q)", "G)", "O", gold headers read with c for e); titles and zones corrected against the vocabulary; second transcription pass with tracker names when the spoken zone is not found.
+- Screen reading: primary monitor only, RAM only; OCR by default, local AI description (1280 px, about 15 s) for "analyse" or when chosen in Settings.
+- Tests in CI (Windows): numbering script on a Google-like page, link routing, isolation, Firefox URL safety, Windows OCR on rendered text, and the user's reference capture read with real French Windows OCR (6+ quests, quest 2 = "Un échantillon de Limon").
+- To check on the user's PC in normal use: real Google layout, focus with WoW when Firefox opens and when results appear, OCR over changing game backgrounds.
