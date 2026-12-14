@@ -15,7 +15,7 @@ jobs:
         with: { python-version: "3.12" }
       - name: Install
         run: |
-          pip install openwakeword==0.6.0 sounddevice numpy pyinstaller \
+          pip install openwakeword==0.6.0 scikit-learn sounddevice numpy pyinstaller \
             winrt-runtime winrt-Windows.Media.Ocr winrt-Windows.Globalization \
             winrt-Windows.Foundation winrt-Windows.Foundation.Collections
           python -c "from openwakeword.utils import download_models; download_models(model_names=['hey_jarvis'])"
@@ -23,6 +23,7 @@ jobs:
         working-directory: stage1_test
         run: |
           python -c "import numpy as np, heusk_stage1_test as t; m=t.load_model(); print('score', t.score_clip(m, np.zeros(40000, 'int16'))); print('\n'.join(l for l in t.system_report() if 'Microphone' not in l))"
+          python -c "import heusk_stage1_test2; print('test2 import ok')"
       - name: Build exe
         working-directory: stage1_test
         run: |
@@ -31,9 +32,14 @@ jobs:
             --hidden-import winrt.windows.media.ocr --hidden-import winrt.windows.globalization \
             --hidden-import winrt.windows.foundation --hidden-import winrt.windows.foundation.collections \
             heusk_stage1_test.py
+          pyinstaller --noconfirm --onefile --windowed --name HeuskStage1Test2 \
+            --collect-all openwakeword --collect-submodules sklearn \
+            --hidden-import winrt.windows.media.ocr --hidden-import winrt.windows.globalization \
+            --hidden-import winrt.windows.foundation --hidden-import winrt.windows.foundation.collections \
+            heusk_stage1_test2.py
       - name: Publish release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release delete stage1-test -y --cleanup-tag || true
-          gh release create stage1-test stage1_test/dist/HeuskStage1Test.exe --prerelease \
-            --title "Stage 1 test tool" --notes "Wake-word and system check. Not the Heusk app."
+          gh release create stage1-test stage1_test/dist/HeuskStage1Test.exe stage1_test/dist/HeuskStage1Test2.exe --prerelease \
+            --title "Stage 1 test tool" --notes "Test 1: wake-word and system check. Test 2: Mode B (personal voice filter). Not the Heusk app."
