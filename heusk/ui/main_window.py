@@ -137,7 +137,7 @@ class MainWindow(QWidget):
         lay.addWidget(card, 1)
 
         foot = QHBoxLayout()
-        self.context_label = QLabel("Session context: empty", objectName="Hint")
+        self.context_label = QLabel("Session context: empty", objectName="Hint", wordWrap=True)
         foot.addWidget(self.context_label)
         foot.addStretch()
         clear = QPushButton("Clear session", focusPolicy=Qt.NoFocus)

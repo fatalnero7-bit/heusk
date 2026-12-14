@@ -1,1 +1,1 @@
-Heusk 0.3.3: the end of "Jarvis" no longer cancels listening (no more saying the wake word twice); retry allowed immediately after an empty activation.
+Heusk 0.4.0: understands commands (French/English rules, optional local AI fallback), session context with follow-ups and clarification questions, optional preference profile. Commands are carried out from Stage 5.

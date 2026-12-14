@@ -1,7 +1,6 @@
 """Voice controls inside Settings: wizard, live test, counter, vocabulary."""
 import os
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QMessageBox, QProgressBar, QPushButton, QVBoxLayout
 
 from ..audio import wakeword
@@ -100,4 +99,82 @@ def build_extras(app) -> dict:
         v.addWidget(QLabel(f"{len(eng.vocab.terms)} vocabulary terms ({len(eng.vocab.user_terms)} of yours).",
                            objectName="Hint"))
 
-    return {"Wake word": wake, "Speech & vocabulary": speech}
+    def local_ai(v, dlg):
+        import threading
+        from PySide6.QtCore import QObject, Signal
+        from PySide6.QtWidgets import QProgressBar
+        from ..brain import llm as llm_mod
+
+        class B(QObject):
+            prog = Signal(float, str)
+            done = Signal(str)
+
+        b, cancel = B(dlg), threading.Event()
+        status = QLabel(objectName="Hint", wordWrap=True)
+        bar = QProgressBar(maximum=1000, visible=False)
+
+        def refresh():
+            if llm_mod.installed():
+                running = app.llm is not None and app.llm.ready()
+                status.setText("Installed (llama.cpp + Qwen3.5-4B, about 3.5 GB). " +
+                               ("Running: about 5.5 GB of RAM." if running else "Not running (enable it above, then Save)."))
+            else:
+                status.setText("Not installed. Download and install: about 3.5 GB, one time, from GitHub (engine) "
+                               "and Hugging Face (model). Nothing about you is sent.")
+            inst.setVisible(not llm_mod.installed())
+            rem.setVisible(llm_mod.installed())
+
+        def install():
+            inst.setEnabled(False)
+            bar.setVisible(True)
+            cancel.clear()
+
+            def work():
+                try:
+                    llm_mod.install(b.prog.emit, cancel)
+                    b.done.emit("")
+                except Exception as e:
+                    b.done.emit("Paused. It resumes where it stopped next time." if cancel.is_set() else f"Failed: {e}")
+            threading.Thread(target=work, daemon=True).start()
+
+        def done(err):
+            inst.setEnabled(True)
+            bar.setVisible(False)
+            refresh()
+            if err:
+                status.setText(err)
+
+        def remove():
+            if QMessageBox.question(dlg, "Heusk", "Remove the local AI (engine and model) from this PC?") == QMessageBox.Yes:
+                app.stop_llm()
+                llm_mod.remove()
+                refresh()
+
+        b.prog.connect(lambda f, t: (bar.setValue(int(f * 1000)), status.setText(t)))
+        b.done.connect(done)
+        dlg.finished.connect(lambda _: cancel.set())
+        inst, rem = btn("Download and install", install), btn("Remove", remove)
+        v.addLayout(row(inst, btn("Cancel download", cancel.set), rem))
+        v.addWidget(bar)
+        v.addWidget(status)
+        refresh()
+
+    def privacy(v, dlg):
+        from PySide6.QtWidgets import QPlainTextEdit
+        v.addWidget(QLabel("Saved preferences (one per line; edit or delete, then Save preferences):", objectName="Hint"))
+        box = QPlainTextEdit("\n".join(app.brain.prefs.load()))
+        box.setMaximumHeight(110)
+        v.addWidget(box)
+
+        def save():
+            app.brain.prefs.save(box.toPlainText().splitlines())
+            QMessageBox.information(dlg, "Heusk", "Preferences saved.")
+
+        def delete():
+            app.brain.prefs.delete_all()
+            box.setPlainText("")
+
+        v.addLayout(row(btn("Save preferences", save), btn("Delete all preferences", delete),
+                        btn("Clear session now", app.clear_session)))
+
+    return {"Wake word": wake, "Speech & vocabulary": speech, "Local AI": local_ai, "Privacy & context": privacy}

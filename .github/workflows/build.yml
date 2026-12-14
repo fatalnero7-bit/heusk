@@ -1,7 +1,7 @@
 name: Build Heusk
 on:
   push:
-    branches: [main, stage2, stage3]
+    branches: [main, stage2, stage3, stage4]
     paths-ignore: ["stage1_test/**", ".github/workflows/stage1-test.yml", "**.md"]
   release:
     types: [published]
@@ -61,7 +61,22 @@ jobs:
           cp "$(python -c "import importlib.util as u; print(u.find_spec('pyrnnoise').submodule_search_locations[0])")/rnnoise.dll" native/
           python -c "from openwakeword.utils import download_models; download_models(model_names=['hey_jarvis'])"
           ls -la native
-      - name: Tests (unit + voice)
+      - name: Cache local-AI test files
+        uses: actions/cache@v4
+        with: { path: ci_llm, key: ci-llm-b13171-qwen05-v1 }
+      - name: Local-AI test files (llama.cpp CPU build + tiny model)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          if [ ! -f ci_llm/tiny.gguf ]; then
+            mkdir -p ci_llm/engine
+            gh release download b13171 -R ggml-org/llama.cpp -p "*bin-win-cpu-x64.zip" -D ci_llm
+            unzip -q ci_llm/*.zip -d ci_llm/engine && rm ci_llm/*.zip
+            python -c "from huggingface_hub import hf_hub_download as d; import shutil; shutil.copy(d('Qwen/Qwen2.5-0.5B-Instruct-GGUF','qwen2.5-0.5b-instruct-q4_k_m.gguf'),'ci_llm/tiny.gguf')"
+          fi
+      - name: Tests (unit + voice + local AI)
+        env:
+          HEUSK_CI_LLAMA_DIR: ci_llm/engine
+          HEUSK_CI_TINY_MODEL: ci_llm/tiny.gguf
         run: python -m pytest -q -rs tests
       - name: Build executables
         run: |

@@ -184,7 +184,11 @@ class VoiceEngine(QObject):
             det.last = time.monotonic()
 
     # -- main thread ------------------------------------------------------------------
-    def activate(self, source: str):
+    def listen_followup(self, seconds: float = 5.0):
+        """After a question: listen once more without the wake word."""
+        self.activate("followup", seconds)
+
+    def activate(self, source: str, timeout: float | None = None):
         if self.busy:
             if source == "hotkey":  # pressing the shortcut again cancels
                 self.cancel()
@@ -197,7 +201,7 @@ class VoiceEngine(QObject):
             self.stats.activations += 1
         if self.settings.get("shortcut", "sounds"):
             sounds.play("start", self.settings.get("shortcut", "sound_volume"))
-        self.endpoint = CommandEndpoint(start_timeout=self.settings.get("shortcut", "start_timeout_s"))
+        self.endpoint = CommandEndpoint(start_timeout=timeout or self.settings.get("shortcut", "start_timeout_s"))
         self.recording = []  # the command starts after the wake word, never before
         self.state.emit(State.LISTENING, "Listening…")
 

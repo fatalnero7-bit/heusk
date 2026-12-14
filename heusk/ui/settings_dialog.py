@@ -31,7 +31,7 @@ TABS = [
         ("wake_word", "filter_threshold", "Personal filter threshold", "float", (0.05, 0.99)),
         ("wake_word", "ignore_seconds", "Ignore period after detection (s)", "float", (0.5, 10.0)),
     ]),
-    ("Local AI", "Download / remove buttons arrive in Stage 4.", [
+    ("Local AI", "Optional. Runs on the CPU (cores 16-31) and system RAM only, never the GPU. Used only when the rules do not understand a command, and (Stage 5) for AI screen analysis.", [
         ("local_ai", "enabled", "Use the built-in local AI", "bool", None),
         ("local_ai", "context_tokens", "Context size (tokens)", "int", (2048, 32768)),
     ]),
@@ -48,7 +48,7 @@ TABS = [
     ("Search & Firefox", "Active from Stage 5.", [
         ("search", "firefox_path", "Firefox path (empty = detect)", "str", None),
     ]),
-    ("Privacy & context", "Active from Stage 4.", [
+    ("Privacy & context", "Session context lives in RAM only and is cleared when Heusk closes. Preferences are kept only when you ask (“retiens que…”) and confirm.", [
         ("privacy", "session_context", "Session context (RAM only)", "bool", None),
         ("privacy", "inactivity_minutes", "Clear context after inactivity (min)", "int", (1, 600)),
         ("privacy", "preferences_enabled", "Persistent preference profile", "bool", None),

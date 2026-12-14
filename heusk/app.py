@@ -13,6 +13,8 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 from .audio.capture import input_devices
 from .audio.engine import VoiceEngine
 from .core import cpu, debug_report, install_layout, logging_setup, paths, update_check, winutil
+from .brain import llm as llm_mod
+from .brain.brain import Brain
 from .core.hotkey import GlobalHotkey
 from .core.settings import Settings
 from .core.states import State, StateHolder
@@ -53,6 +55,8 @@ class UpdateWorker(QObject):
 
 
 class HeuskApp(QObject):
+    brain_done = Signal(object)
+
     def __init__(self, app: QApplication, args):
         super().__init__()
         self.app, self.args = app, args
@@ -86,6 +90,14 @@ class HeuskApp(QObject):
         self.hotkey.pressed.connect(lambda: self.voice.activate("hotkey"))
         self.hotkey.failed.connect(lambda msg: self.states.set(State.ERROR, msg))
         self.wizard = None
+        self.llm = None
+        self.brain = Brain(self.settings)
+        import threading
+        self._brain_lock = threading.Lock()
+        self.brain_done.connect(self._show_outcome)
+        if self.settings.get("local_ai", "enabled") and llm_mod.installed() and not args.demo:
+            self.start_llm()
+        self.window.context_label.setText(self.brain.context.summary())
         if not args.demo:
             self.voice.start()
             self.hotkey.start(self.settings.get("shortcut", "hotkey"))
@@ -169,8 +181,35 @@ class HeuskApp(QObject):
     def on_command(self, text: str, lang: str):
         self.window.set_last_command(text)
         self.window.add_result(f"Heard ({lang.upper()}): {text}")
-        # Stage 4 sends the text to the command interpreter here.
-        self.states.set(State.COMPLETED, "Recognised. Commands are carried out from Stage 4.")
+        self._think(text)
+
+    def _think(self, text: str):
+        """Rules are instant; the local AI fallback can take a few seconds: run off the UI thread."""
+        import threading
+        self.states.set(State.PROCESSING, "Understanding…")
+        def work():
+            with self._brain_lock:  # one command at a time
+                self.brain_done.emit(self.brain.handle(text))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _show_outcome(self, o):
+        self.window.add_result(o.message)
+        self.window.context_label.setText(self.brain.context.summary())
+        # Stage 5 carries out o.action (Google window, Firefox, screen reading).
+        self.states.set(State.COMPLETED if o.understood else State.ERROR, o.message)
+        if o.listen_again:
+            QTimer.singleShot(300, lambda: self.voice.listen_followup(5.0))
+
+    def start_llm(self):
+        import threading
+        self.llm = llm_mod.LocalLLM(self.settings.get("local_ai", "context_tokens"))
+        self.brain.llm = self.llm
+        threading.Thread(target=self.llm.start, daemon=True).start()
+
+    def stop_llm(self):
+        if self.llm:
+            self.llm.stop()
+        self.llm = self.brain.llm = None
 
     def show_wizard(self):
         if self.wizard:
@@ -181,22 +220,24 @@ class HeuskApp(QObject):
         self.states.set(State.STANDBY, self._idle_hint())
 
     def clear_session(self):
+        self.brain.context.clear()
         self.window.clear()
+        self.window.context_label.setText(self.brain.context.summary())
         log.info("session cleared")
 
     def run_text_command(self, text: str):
         # Stage 4 connects this to the command interpreter.
         text = self.voice.vocab.correct(text)
         self.window.set_last_command(text)
-        log.info("replay requested", extra={"sensitive": False})
+        log.info("replay requested")
         log.debug("replay text: %s", text, extra={"sensitive": True})
-        self.window.add_result("Commands are handled from Stage 4.")
+        self._think(text)
 
     # -- settings / diagnostics -------------------------------------------------
     def show_settings(self):
         if self.settings_dialog and self.settings_dialog.isVisible():
             return
-        before = {k: dict(self.settings.data[k]) for k in ("microphone", "shortcut", "speech", "wake_word")}
+        before = {k: dict(self.settings.data[k]) for k in ("microphone", "shortcut", "speech", "wake_word", "local_ai")}
         devices = [("default", "Windows default microphone")] + [(n, n) for n in input_devices()]
         d = SettingsDialog(self.settings, extras=build_extras(self), choices={"devices": devices})
         d.check_updates.connect(lambda: (d.update_status.setText("Checking…"), self.check_updates()))
@@ -215,6 +256,13 @@ class HeuskApp(QObject):
             self.hotkey.start(now["shortcut"]["hotkey"])
         if now["wake_word"] != before["wake_word"]:
             self.voice.reload_detector()
+        self.brain.apply_settings()
+        self.window.context_label.setText(self.brain.context.summary())
+        ai = now["local_ai"]["enabled"] and llm_mod.installed()
+        if ai and not self.llm:
+            self.start_llm()
+        elif not ai and self.llm:
+            self.stop_llm()
         if now["speech"] != before["speech"]:
             self.voice.whisper.unload()
             if now["speech"]["keep_loaded"]:
@@ -310,6 +358,7 @@ class HeuskApp(QObject):
             self.window.save_geometry()
         self.voice.shutdown()
         self.hotkey.stop()
+        self.stop_llm()
         self.tray.hide()
         self.app.quit()
 
