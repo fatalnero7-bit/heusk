@@ -70,8 +70,8 @@ jobs:
           if [ ! -f ci_llm/tiny.gguf ]; then
             mkdir -p ci_llm/engine
             gh release view b13171 -R ggml-org/llama.cpp --json assets -q '.assets[].name' | grep -i win | sed 's/^/::notice::asset /'
-            gh release download b13171 -R ggml-org/llama.cpp -p "*win*cpu*x64*.zip" -D ci_llm
-            for z in ci_llm/*.zip; do unzip -q -o "$z" -d ci_llm/engine; done
+            gh release download b13171 -R ggml-org/llama.cpp -p "*bin-win-cpu-x64.zip" -D ci_llm
+            for z in ci_llm/*.zip; do python -m zipfile -e "$z" ci_llm/engine; done
             rm ci_llm/*.zip
             python -c "from huggingface_hub import hf_hub_download as d; import shutil; shutil.copy(d('Qwen/Qwen2.5-0.5B-Instruct-GGUF','qwen2.5-0.5b-instruct-q4_k_m.gguf'),'ci_llm/tiny.gguf')"
           fi
