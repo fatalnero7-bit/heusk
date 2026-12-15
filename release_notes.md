@@ -1,1 +1,1 @@
-Heusk 0.6.3: Google remembers your "Reject all" choice and a solved captcha between launches (only these two cookies, encrypted); the browser announces itself as normal Chrome, so captchas become much rarer.
+Heusk 0.6.4: second wake phrase "Ok Jarvis" (Settings > Wake word > Add "Ok Jarvis").

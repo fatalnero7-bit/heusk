@@ -20,7 +20,7 @@ from .capture import MicStream
 from .vad import CommandEndpoint
 
 log = logging.getLogger("heusk.voice")
-WAKE_PREFIX = re.compile(r"^\W*(h?ey|hé|et|é)?\W*jarvis\W*", re.I)
+WAKE_PREFIX = re.compile(r"^\W*(h?ey|hé|et|é|ok|okay|oké|okey|o\.\s?k\.?)?\W*jarvis\W*", re.I)
 
 
 class Stats:

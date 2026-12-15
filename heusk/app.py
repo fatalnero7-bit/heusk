@@ -248,10 +248,10 @@ class HeuskApp(QObject):
             self.llm.stop()
         self.llm = self.brain.llm = None
 
-    def show_wizard(self):
+    def show_wizard(self, only_ok: bool = False):
         if self.wizard:
             return
-        self.wizard = SetupWizard(self.voice, self.settings)
+        self.wizard = SetupWizard(self.voice, self.settings, only_ok=only_ok)
         self.wizard.exec()
         self.wizard = None
         self.states.set(State.STANDBY, self._idle_hint())

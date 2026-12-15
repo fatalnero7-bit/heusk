@@ -39,7 +39,7 @@ If requirements conflict, explain the conflict and propose a solution.
 - "Su": pronounced like "soo".
 - "Ku": clipped and short, without a strong puff of air.
 
-**Wake word:** Hey Jarvis (see section 6). The application name (Heusk) and the wake word (Hey Jarvis) are different.
+**Wake words:** Hey Jarvis and Ok Jarvis (see section 6; "Ok Jarvis" added in 0.6.4, user decision). The application name (Heusk) and the wake words are different.
 
 Heusk is a Windows desktop assistant that runs entirely locally. Its core features work immediately when opened, without any language model. An optional built-in local language model (LLM) can be enabled or disabled.
 
@@ -1088,6 +1088,7 @@ When a requirement is technically impossible or cannot be guaranteed, explain th
 - Focus: Heusk and Firefox may come to the front but never take keyboard focus (resolves the conflict between sections 8 and 17).
 - Command understanding: rules first, LLM only as a fallback (section 4).
 - Wake word: modes B (default) and C, selectable in Settings (section 7, B2).
+- Second wake phrase "Ok Jarvis" (0.6.4, user decision): the wizard records about 10 "Ok Jarvis" after the 10 "Hey Jarvis" (skippable), or alone from Settings > Wake word > Add "Ok Jarvis" (reusing the kept "Hey Jarvis" recordings). The personal filter learns both phrases; validation is shown per phrase; if the pretrained model barely reacts to "Ok Jarvis", the wizard says so (only Mode C could fix it). "Ok/okay/oké Jarvis" is removed from the start of a command. Two phrases may slightly raise false activations (counter).
 - Vocabulary: all quests (FR/EN), classes and specialisations, gaming slang, sourced from wago.tools (game DB2 tables, frFR/enUS) during development (section 5).
 - Interface and documentation language: English.
 - Speech recognition on the GPU, CPU fallback in Settings (section 15).
