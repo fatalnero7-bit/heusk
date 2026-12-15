@@ -1256,6 +1256,12 @@ Use this section as instructions if the project must be rebuilt. It describes wh
 - Tracker parser rules learned from real OCR: level tags read as `[52)`, `(50)`, `(50+1`; icons read as `?`, `@`, `O`, `Q)`, `G)` (sometimes alone on a line); gold zone headers read with c for e ("Hautcs-tcrrcs Arathics") → left-aligned lines are headers, names corrected against the vocabulary at 75; objective lines start with "-" or contain a counter ("1/2") or "À rendre"; wrapped titles are joined; "(Élite)", "(Donjon)"… removed; "..." kept as part of the title (".." / "…" + 1-2 stray characters from the ∨ arrow normalised to "..."); "L'" added only when the vocabulary confirms it ("La", "Le", "Les", "Larion" stay); an unknown empty header cut off at the bottom is dropped. Query = title + " wow forever" (+ " video"). If the spoken zone is not found, the same command audio is re-transcribed with the tracker names as hints.
 - Screen: primary monitor only, RAM only; OCR by default; local AI description (PNG 1280 px, about 15 s) for "analyse" or when chosen in Settings; buffers released after use.
 
+### F. Stage 6 additions (0.6.0)
+- Performance monitor (`heusk/core/perf.py`): every 5 minutes one log line of numbers only (Heusk CPU % of one core and of the machine, RAM, GPU VRAM and load via NVIDIA's nvml.dll, WoW running = a Blizzard `GxWindowClass` window); 24 h kept in RAM; summary in Settings > Logs & diagnostics and in the debug report. Each transcription logs its duration; the local AI logs its process affinity mask (expected 0xffff0000).
+- Isolation rules enforced by tests: only `core/update_check.py`, `speech/components.py`, `brain/llm.py` and `ui/google_pane.py` may import network code (`urllib.parse` and the single-instance local pipe excepted); understanding, context, tracker parsing, audio, wake word and OCR run with network access blocked.
+- Exclusive fullscreen: Heusk is designed for borderless windowed fullscreen. In exclusive fullscreen, Windows may minimise the game when another window comes to the front, and screen captures may be black; this cannot be guaranteed and is not supported.
+- Frame hitches from Whisper on the GPU are not measured (user decision: ignored); the CPU fallback stays available in Settings.
+
 ## 29. Test results (all stages, 14-15 December 2026)
 
 Most important section for a restart: what was proven, where, and what is still unmeasured.
@@ -1293,8 +1299,19 @@ Most important section for a restart: what was proven, where, and what is still 
 | Google pane | WoW kept keyboard focus when results appeared; numbered results; links open in Firefox by voice and by click |
 | User verdict at 0.5.11 | "happy with current results" |
 
+### Stage 6 automatic tests (0.6.0, Windows CI): 121 passing
+| Area | What is proven |
+|---|---|
+| Network isolation | network code exists only in the 4 allowed modules (code scan) |
+| No network during work | understanding, context, vocabulary, tracker parsing, RNNoise, wake word, VAD and Windows OCR make no connection (connections blocked and recorded) |
+| Nothing on disk | a full spoken command (TTS → Whisper) leaves no audio/image file and its text is in no file; default logs have no words |
+| Deletion | wake-word recordings and preferences are encrypted on disk (text not readable) and gone after deletion |
+| Session context | RAM only: the module has no file access |
+| Performance monitor | numbers only, summary serialisable |
+
 ### Not measured yet (Stage 6, during normal use only, never a dedicated test session)
 - False activations per hour (counter in Settings > Wake word).
-- Frame hitches in WoW caused by Whisper on the GPU; VRAM use while gaming.
+- Frame hitches in WoW caused by Whisper on the GPU: not measured (user decision). VRAM use while gaming: measured by the performance monitor in normal use.
 - Focus when Firefox opens a link by voice with WoW in the foreground (confirmed for the Google pane, to confirm for Firefox).
-- CPU/RAM/GPU use of Heusk at idle and during commands while gaming.
+- CPU/RAM/GPU use of Heusk at idle and while gaming: performance monitor, read from a debug report after normal use.
+- Uninstaller deleting user data: not testable automatically (manual check at Stage 7).
