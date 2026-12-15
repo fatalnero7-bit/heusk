@@ -64,13 +64,22 @@ NUMBER_JS = r"""
   };
   // The result block around a title: the title's own link may point to Google,
   // the website link is then elsewhere in the same block.
+  // Sections recognised by their title: nothing inside them is numbered.
+  const SECTION = /^(vid[ée]os?( courtes)?|short videos|autres questions pos[ée]es|people also ask|images|actualit[ée]s|top stories|[àa] la une|news)$/i;
+  const blocked = [];
+  for (const t of root.querySelectorAll('h2, [role="heading"]:not([aria-level="3"])')) {
+    if (!SECTION.test((t.innerText || '').trim())) continue;
+    let s = t.parentElement;  // smallest block holding the section title and its items
+    while (s && s !== root && !s.querySelector('h3, [role="heading"][aria-level="3"]')) s = s.parentElement;
+    if (s && s !== root) blocked.push(s);
+  }
   const block = h => h.closest('[data-hveid], [data-snc], .MjjYud, .g, [jscontroller][data-ved]') || h.parentElement;
   for (const h of root.querySelectorAll('h3, [role="heading"][aria-level="3"]')) {
     stats.titles++;
     const own = h.closest('a[href]') || h.querySelector('a[href]');
     if (!own) { stats.nolink++; continue; }  // headings without a link (AI overview…) are not results
     const links = [own, ...((block(h) && block(h).querySelectorAll('a[href]')) || [])];
-    if (links[0].closest(skip) || h.closest(skip)) { stats.skipped++; continue; }
+    if (links[0].closest(skip) || h.closest(skip) || blocked.some(b => b.contains(h))) { stats.skipped++; continue; }
     let url = null;
     for (const a of links) { url = target(a); if (url) break; }
     if (!url) { stats.google++; continue; }
@@ -80,8 +89,9 @@ NUMBER_JS = r"""
     const badge = document.createElement('span');
     badge.className = 'heusk-num';
     badge.textContent = n;
-    badge.style.cssText = 'display:inline-block;min-width:22px;height:22px;line-height:22px;margin-right:8px;'
-      + 'border-radius:11px;background:#E8A23A;color:#1A1206;font:600 13px Segoe UI,sans-serif;text-align:center;';
+    badge.style.cssText = 'display:inline-block;flex:none;float:none;box-sizing:border-box;width:22px;max-width:22px;'
+      + 'min-width:22px;height:22px;line-height:22px;padding:0;margin-right:8px;vertical-align:middle;border-radius:11px;'
+      + 'background:#E8A23A;color:#1A1206;font:600 13px Segoe UI,sans-serif;text-align:center;';
     h.prepend(badge);
     out.push({n, title: h.innerText.replace(/^\d+\s*/, '').trim(), url});
   }

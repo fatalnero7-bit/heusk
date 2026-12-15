@@ -1,1 +1,1 @@
-Heusk 0.5.7: Google pages load again (0.5.6 blocked Google's own check pages); no more "Searching Google" stuck after a failed load.
+Heusk 0.5.8: Google sections titled Vidéos / Autres questions posées / Images / Actualités are no longer numbered; numbers always shown as small circles.
