@@ -1,1 +1,1 @@
-Heusk 0.5.5: Google results numbered when Google wraps titles in its own links (the website link is taken from the result block).
+Heusk 0.5.6: Google results numbered with the new google.com/goto links; clicking a result opens it in Firefox (the real address is found without cookies), never inside Heusk.

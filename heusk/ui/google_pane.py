@@ -7,6 +7,7 @@
 - Chromium runs without the GPU (set in app.py) so the game keeps it."""
 import json
 import logging
+import re
 from urllib.parse import parse_qs, quote_plus, urlparse
 
 from PySide6.QtCore import QTimer, QUrl, Signal
@@ -36,7 +37,8 @@ NUMBER_JS = r"""
     + '[aria-label*="Aperçu IA"], [aria-label*="AI Overview"]';
   document.querySelectorAll('.heusk-num').forEach(e => e.remove());
   const root = document.querySelector('#rso') || document.querySelector('#search') || document.body;
-  const stats = {titles: 0, nolink: 0, skipped: 0, google: 0, dup: 0, kinds: {}};
+  const stats = {titles: 0, nolink: 0, skipped: 0, google: 0, dup: 0, kinds: {}, params: {}};
+  const REDIRECTS = ['/url', '/goto', '/aclk', '/imgres', '/interstitial'];
   const seen = new Set(), out = [];
   const isGoogle = h => /(^|\.)google\.[a-z.]+$|(^|\.)gstatic\.com$|(^|\.)googleusercontent\.com$/.test(h);
   // The real website address of a link, decoding Google's redirect links (/url, /aclk…).
@@ -45,12 +47,19 @@ NUMBER_JS = r"""
     try { u = new URL(a.href, location.href); } catch (e) { return null; }
     if (!/^https?:$/.test(u.protocol)) return null;
     if (!isGoogle(u.hostname)) return u.href;
-    for (const k of ['q', 'url', 'u', 'adurl', 'imgrefurl']) {
-      const v = u.searchParams.get(k);
+    for (const [k, v] of u.searchParams) {  // the real address in any parameter
+      if (v && /^https?:\/\//.test(v)) { try { const w = new URL(v); if (!isGoogle(w.hostname)) return w.href; } catch (e) {} }
+    }
+    for (const attr of ['data-href', 'data-url', 'data-target']) {
+      const v = a.getAttribute(attr);
       if (v && /^https?:\/\//.test(v)) { try { const w = new URL(v); if (!isGoogle(w.hostname)) return w.href; } catch (e) {} }
     }
     const kind = u.hostname.replace(/^www\./, '') + u.pathname.split('/').slice(0, 2).join('/');
-    stats.kinds[kind] = (stats.kinds[kind] || 0) + 1;  // e.g. "google.com/search" (never the query)
+    stats.kinds[kind] = (stats.kinds[kind] || 0) + 1;  // e.g. "google.com/goto" (never the query)
+    if (REDIRECTS.includes(u.pathname)) {  // hidden address: resolved by Heusk when opened
+      stats.params[u.pathname] = [...new Set([...(stats.params[u.pathname] || []), ...u.searchParams.keys()])];
+      return u.href;
+    }
     return null;
   };
   // The result block around a title: the title's own link may point to Google,
@@ -85,35 +94,94 @@ def search_url(query: str, lang: str = "fr") -> str:
     return f"https://www.google.com/search?q={quote_plus(query)}&hl={lang}&safe=off&pws=0"
 
 
-def outside_url(url: QUrl) -> str | None:
-    """A clicked link that should go to Firefox (anything that is not Google itself)."""
+REDIRECTS = ("/url", "/goto", "/aclk", "/imgres", "/interstitial")
+STAY = ("/search", "/webhp", "/sorry", "/")  # Google pages that may load inside Heusk
+
+
+def _is_google(host: str) -> bool:
+    host = host.lower().split(":")[0]
+    return bool(re.search(r"(^|\.)google\.[a-z.]+$", host)) or host.endswith(("gstatic.com", "googleusercontent.com"))
+
+
+def is_redirect(url: str) -> bool:
+    p = urlparse(url)
+    return _is_google(p.netloc) and p.path in REDIRECTS
+
+
+def route(url: QUrl) -> tuple[str, str | None]:
+    """Where a navigation goes: ('stay', None) inside Heusk (Google search pages, the
+    cookie prompt), ('firefox', url) for websites and Google redirects, ('block', None)
+    for anything else (sign-in, other Google services)."""
     s = url.toString()
     p = urlparse(s)
+    if s in ("about:blank", "") or p.scheme in ("data", "about"):
+        return "stay", None
     if p.scheme not in ("http", "https"):
-        return None
+        return "block", None
     host = p.netloc.lower()
-    if "google." in host or host.endswith("gstatic.com"):
-        if p.path == "/url":
-            q = parse_qs(p.query)
-            return (q.get("q") or q.get("url") or [None])[0]
+    if "consent." in host and _is_google(host):
+        return "stay", None
+    if _is_google(host):
+        if p.path in REDIRECTS:
+            for vals in parse_qs(p.query).values():  # real address in a parameter
+                for v in vals:
+                    if re.match(r"https?://", v) and not _is_google(urlparse(v).netloc):
+                        return "firefox", v
+            return "firefox", s  # resolved without cookies by Heusk before Firefox opens it
+        if p.path in STAY or p.path.startswith("/search"):
+            return "stay", None
+        return "block", None
+    return "firefox", s
+
+
+def outside_url(url: QUrl) -> str | None:
+    kind, target = route(url)
+    return target if kind == "firefox" else None
+
+
+def resolve_redirect(url: str, timeout: float = 6.0) -> str | None:
+    """Where a Google redirect link points, asked by Heusk itself: no cookies, no
+    account, redirects not followed. Firefox then opens the real website directly."""
+    import urllib.error
+    import urllib.request
+
+    class NoFollow(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+
+    opener = urllib.request.build_opener(NoFollow)
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "fr-FR,fr;q=0.9"})
+    try:
+        r = opener.open(req, timeout=timeout)
+        body = r.read(200_000).decode("utf-8", "replace")
+        loc = None
+    except urllib.error.HTTPError as e:
+        loc = e.headers.get("Location")
+        body = ""
+    except Exception:
         return None
-    return s
+    for cand in [loc] + re.findall(r"""(?:url=|href=["']|location(?:\.href)?\s*=\s*["'])(https?://[^"'<>\s]+)""", body):
+        if cand and re.match(r"https?://", cand) and not _is_google(urlparse(cand).netloc):
+            return cand.replace("&amp;", "&")
+    return None
 
 
 class _Page(QWebEnginePage):
     link = Signal(str)
 
     def acceptNavigationRequest(self, url, nav_type, is_main_frame):
-        if nav_type == QWebEnginePage.NavigationType.NavigationTypeLinkClicked:
-            target = outside_url(url)
-            if target:
-                self.link.emit(target)
-                return False
-        return True
+        if not is_main_frame:
+            return True
+        # Every navigation is checked (Google opens results from scripts, not only plain clicks)
+        kind, target = route(url)
+        if kind == "firefox":
+            self.link.emit(target)
+            return False
+        return kind == "stay"
 
     def createWindow(self, _type):  # target=_blank links: catch the URL, open nothing here
         catcher = _Page(self.profile(), self)
-        catcher.urlChanged.connect(lambda u: (self.link.emit(u.toString()) if outside_url(u) else None,
+        catcher.urlChanged.connect(lambda u: (self.link.emit(outside_url(u)) if outside_url(u) else None,
                                               catcher.deleteLater()))
         return catcher
 
@@ -193,6 +261,8 @@ class GooglePane(QFrame):
             self.results.emit(res, not first)
         if attempt == 2 and not res:  # numbers only, to adjust the script if Google changes its page
             log.warning("google numbering found nothing: %s", json.dumps(stats))
+        elif attempt == 2 and stats.get("params"):  # redirect parameter names only, never values
+            log.info("google redirect links: %s", json.dumps(stats["params"]))
 
     def close_results(self):
         self.view.setUrl(QUrl("about:blank"))

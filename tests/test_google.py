@@ -21,6 +21,14 @@ def test_search_url_and_link_routing():
     assert G.outside_url(QUrl("https://www.google.com/url?q=https://a.fr/b&sa=U")) == "https://a.fr/b"
     assert G.outside_url(QUrl("https://www.google.com/search?q=x")) is None
     assert G.outside_url(QUrl("javascript:alert(1)")) is None
+    # every way out of the search page is routed: websites and redirects -> Firefox, Google pages stay, the rest is blocked
+    assert G.route(QUrl("https://www.google.com/goto?sig=x")) == ("firefox", "https://www.google.com/goto?sig=x")
+    assert G.route(QUrl("https://www.google.com/goto?x=1&target=https://a.fr/b")) == ("firefox", "https://a.fr/b")
+    assert G.route(QUrl("https://www.google.com/search?q=x&tbm=isch")) == ("stay", None)
+    assert G.route(QUrl("https://consent.google.com/save")) == ("stay", None)
+    assert G.route(QUrl("https://accounts.google.com/signin")) == ("block", None)
+    assert G.route(QUrl("https://www.wowhead.com/x")) == ("firefox", "https://www.wowhead.com/x")
+    assert G.is_redirect("https://www.google.fr/url?sa=t") and not G.is_redirect("https://www.wowhead.com/url")
 
 
 def test_pane_accepts_only_a_query_string():
@@ -41,5 +49,33 @@ def test_numbering_skips_ads_videos_and_questions():
     res = json.loads(out["r"])["results"]
     assert [r["url"] for r in res] == ["https://www.wowhead.com/quest=123", "https://wowforever.judgehype.com/guide",
                                        "https://www.judgehype.com/guide", "https://www.youtube.com/watch?v=2",
-                                       "https://www.icy-veins.com/wow/paladin-tank", "https://www.wowhead.com/guide/paladin"]
-    assert [r["n"] for r in res] == [1, 2, 3, 4, 5, 6] and res[0]["title"].startswith("Un échantillon")
+                                       "https://www.icy-veins.com/wow/paladin-tank",
+                                       "https://www.google.com/goto?sig=AbC123&ved=2ahUK", "https://www.wowhead.com/guide/paladin"]
+    assert [r["n"] for r in res] == [1, 2, 3, 4, 5, 6, 7] and res[0]["title"].startswith("Un échantillon")
+
+
+def test_resolve_redirect_without_following_it():
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path.startswith("/goto"):
+                self.send_response(302)
+                self.send_header("Location", "https://www.wowhead.com/quest=1")
+                self.end_headers()
+            else:  # a page that redirects with a script / meta tag
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'<meta http-equiv="refresh" content="0;url=https://www.judgehype.com/g">')
+            assert "Cookie" not in self.headers  # Heusk never sends cookies
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_port}"
+    assert G.resolve_redirect(base + "/goto?sig=1") == "https://www.wowhead.com/quest=1"
+    assert G.resolve_redirect(base + "/other") == "https://www.judgehype.com/g"
+    srv.shutdown()

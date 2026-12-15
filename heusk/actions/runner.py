@@ -182,6 +182,15 @@ class ActionRunner(QObject):
         self.open_url(results[n - 1]["url"], f"link {n}: {results[n - 1]['title']}")
 
     def open_url(self, url: str, label: str = ""):
+        from ..ui.google_pane import is_redirect, resolve_redirect
+        if is_redirect(url):  # Google hides the address: ask Google (no cookies) where it points
+            def opened(real):
+                if isinstance(real, str) and real:
+                    self.open_url(real, label)
+                else:
+                    self._say("Could not find where this Google link leads.", State.ERROR)
+            self._bg(lambda: resolve_redirect(url), opened)
+            return
         msg = firefox.open_url(url, self.app.settings.get("search", "firefox_path"))
         self._say(msg or f"Opened in Firefox: {label or url}", State.ERROR if msg else State.COMPLETED)
 
