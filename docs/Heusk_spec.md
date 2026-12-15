@@ -39,7 +39,7 @@ If requirements conflict, explain the conflict and propose a solution.
 - "Su": pronounced like "soo".
 - "Ku": clipped and short, without a strong puff of air.
 
-**Wake words:** Hey Jarvis and Ok Jarvis (see section 6; "Ok Jarvis" added in 0.6.4, user decision). The application name (Heusk) and the wake words are different.
+**Wake word:** Hey Jarvis (see section 6). The application name (Heusk) and the wake word (Hey Jarvis) are different. ("Ok Jarvis" was tried in 0.6.4 and removed in 0.6.5: see section 23.)
 
 Heusk is a Windows desktop assistant that runs entirely locally. Its core features work immediately when opened, without any language model. An optional built-in local language model (LLM) can be enabled or disabled.
 
@@ -1088,7 +1088,7 @@ When a requirement is technically impossible or cannot be guaranteed, explain th
 - Focus: Heusk and Firefox may come to the front but never take keyboard focus (resolves the conflict between sections 8 and 17).
 - Command understanding: rules first, LLM only as a fallback (section 4).
 - Wake word: modes B (default) and C, selectable in Settings (section 7, B2).
-- Second wake phrase "Ok Jarvis" (0.6.4, user decision): the wizard records about 10 "Ok Jarvis" after the 10 "Hey Jarvis" (skippable), or alone from Settings > Wake word > Add "Ok Jarvis" (reusing the kept "Hey Jarvis" recordings). The personal filter learns both phrases; validation is shown per phrase; if the pretrained model barely reacts to "Ok Jarvis", the wizard says so (only Mode C could fix it). "Ok/okay/oké Jarvis" is removed from the start of a command. Two phrases may slightly raise false activations (counter).
+- "Ok Jarvis" as a second wake phrase was tried in 0.6.4 and reverted in 0.6.5 (user decision). Reason, from the user's debug report: the pretrained model barely reacts to the user's "Ok Jarvis", so training lowered the base gate to 0.02 and the filter threshold to 0.30 (their minimums) and the filter learned speech-like clips; another person talking in the room then triggered many false activations (filter 0.52-0.95). Lesson: with Mode B, a second phrase must never lower the thresholds computed from "Hey Jarvis"; a phrase the pretrained model does not recognise needs Mode C. After the revert the user retrains "Hey Jarvis" with the setup wizard.
 - Vocabulary: all quests (FR/EN), classes and specialisations, gaming slang, sourced from wago.tools (game DB2 tables, frFR/enUS) during development (section 5).
 - Interface and documentation language: English.
 - Speech recognition on the GPU, CPU fallback in Settings (section 15).
@@ -1301,6 +1301,7 @@ Most important section for a restart: what was proven, where, and what is still 
 | Quest tracker (0.5.3) | all 9 visible quests and the zone names read correctly |
 | Google pane | WoW kept keyboard focus when results appeared; numbered results; links open in Firefox by voice and by click |
 | User verdict at 0.5.11 | "happy with current results" |
+| "Ok Jarvis" (0.6.4) | FAILED in real use: thresholds dropped to 0.02/0.30, many false activations when another person spoke; reverted to the 0.6.3 code as 0.6.5 |
 
 ### Stage 6 automatic tests (0.6.0-0.6.1, Windows CI): 123 passing
 | Area | What is proven |

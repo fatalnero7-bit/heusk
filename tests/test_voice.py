@@ -84,11 +84,9 @@ def test_wake_word_training_and_detection():
     from heusk.audio import wakeword
     clips = [tts("Hey Jarvis", rate) for rate in (-3, -2, -1, 0, 0, 1, 1, 2, 3, -1)]
     neg = [tts("I am going to farm this dungeon again tonight with my guild, then we will try the raid.")]
-    ok = [tts("OK Jarvis", rate) for rate in (-2, -1, 0, 1, 2)]
     m = wakeword.load_base_model()
-    res = wakeword.train(m, clips + ok, neg, ["Hey Jarvis"] * len(clips) + ["Ok Jarvis"] * len(ok))
-    assert res["per_phrase"]["Hey Jarvis"][0] >= 8 and res["per_phrase"]["Ok Jarvis"][1] == 5
-    print("Ok Jarvis detected", res["per_phrase"]["Ok Jarvis"])
+    res = wakeword.train(m, clips, neg)
+    assert res["detected"] >= 8
     assert res["false"] == 0
     det = wakeword.Detector(m, res["filter"], res["base_gate"], res["filter_threshold"])
     assert det.best_filter_score(tts("Hey Jarvis", 0)) >= res["filter_threshold"]
@@ -185,11 +183,3 @@ def test_language_label():
     assert text_language("Find me a guide for mining route level 300", "fr") == "en"
     assert text_language("Cherche la deuxième quête sur mon écran", "en") == "fr"
     assert text_language("Paladin AoE", "fr") == "fr"
-
-
-
-def test_both_wake_phrases_are_removed_from_the_command():
-    from heusk.audio.engine import WAKE_PREFIX
-    for t in ("Hey Jarvis, cherche la 2e quête", "Ok Jarvis cherche la 2e quête", "Okay, Jarvis. cherche la 2e quête",
-              "OK. Jarvis cherche la 2e quête", "Jarvis cherche la 2e quête"):
-        assert WAKE_PREFIX.sub("", t).strip() == "cherche la 2e quête", t

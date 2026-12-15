@@ -2,6 +2,7 @@
 acts as a low gate; a personal voice filter trained on the user's ~10
 recordings decides. This is voice calibration, not custom wake-word training
 (that is Mode C, postponed). Audio: 16 kHz int16, 1280-sample chunks (80 ms)."""
+import io
 import logging
 import pickle
 import time
@@ -65,7 +66,7 @@ def clip_problem(clip: np.ndarray, speech_seconds: float) -> str | None:
 
 
 # -- training, calibration, validation --------------------------------------------
-def train(model, positives: list[np.ndarray], negatives: list[np.ndarray], labels: list[str] | None = None) -> dict:
+def train(model, positives: list[np.ndarray], negatives: list[np.ndarray]) -> dict:
     """Returns {'filter', 'base_gate', 'filter_threshold', 'detected', 'false', 'pos_windows', 'neg_windows'}."""
     from openwakeword.custom_verifier_model import get_reference_clip_features, train_verifier_model
 
@@ -87,17 +88,11 @@ def train(model, positives: list[np.ndarray], negatives: list[np.ndarray], label
     det = Detector(model, clf, gate, 0.5)
     pos_scores = [det.best_filter_score(c) for c in positives]
     thr = 0.5
-    need = len(pos_scores) - max(1, len(pos_scores) // 10)  # 9/10 of the clips must pass
-    if sum(s >= thr for s in pos_scores) < need:  # lower, but never under 0.3
-        thr = max(0.3, float(sorted(pos_scores)[len(pos_scores) - need]) - 0.01)
+    if sum(s >= thr for s in pos_scores) < 9:  # lower, but never under 0.3, until 9/10 pass
+        thr = max(0.3, float(sorted(pos_scores)[1]) - 0.01)
     det.filter_threshold = thr
     false = sum(det.best_filter_score(c) >= thr for c in negatives)
-    labels = labels or ["Hey Jarvis"] * len(positives)
-    per = {}
-    for lab, sc in zip(labels, pos_scores):
-        d, n = per.get(lab, (0, 0))
-        per[lab] = (d + (sc >= thr), n + 1)
-    return {"filter": clf, "base_gate": round(gate, 3), "filter_threshold": round(thr, 3), "per_phrase": per,
+    return {"filter": clf, "base_gate": round(gate, 3), "filter_threshold": round(thr, 3),
             "detected": sum(s >= thr for s in pos_scores), "false": false,
             "pos_windows": int(pf.shape[0]), "neg_windows": int(nf.shape[0])}
 

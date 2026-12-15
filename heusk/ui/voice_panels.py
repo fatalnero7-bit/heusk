@@ -82,7 +82,6 @@ def build_extras(app) -> dict:
                                     "The personal filter keeps working; retraining will ask for new recordings.")
 
         v.addLayout(row(btn("Run setup wizard", lambda: (dlg.reject(), app.show_wizard())),
-                        btn("Add “Ok Jarvis”", lambda: (dlg.reject(), app.show_wizard(only_ok=True))),
                         btn("Live test", lambda: LiveTest(eng, dlg).exec())))
         v.addLayout(row(btn("Reset calibration", reset_cal), btn("Delete my recordings", delete_rec),
                         btn("Reset counter", lambda: (s.reset(), refresh()))))

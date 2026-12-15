@@ -31,7 +31,7 @@ def _page(title: str, text: str) -> tuple[QWidget, QVBoxLayout]:
 
 
 class SetupWizard(QDialog):
-    def __init__(self, engine, settings, parent=None, only_ok: bool = False):
+    def __init__(self, engine, settings, parent=None):
         super().__init__(parent)
         self.engine, self.settings = engine, settings
         self.setWindowTitle("Heusk setup")
@@ -41,10 +41,7 @@ class SetupWizard(QDialog):
         lay.addWidget(self.stack)
         self.bridge = _Bridge()
         self.cancel_dl = threading.Event()
-        self.clips: list[np.ndarray] = []      # "Hey Jarvis"
-        self.ok_clips: list[np.ndarray] = []   # "Ok Jarvis"
-        self.phrase = "Hey Jarvis"
-        self.only_ok = only_ok
+        self.clips: list[np.ndarray] = []
         self.speech: list[np.ndarray] = []
         self._buf: list[np.ndarray] = []
         self._build()
@@ -52,23 +49,7 @@ class SetupWizard(QDialog):
         engine.cancel(silent=True)
         engine.paused = True
         self.stack.setCurrentIndex(0 if not components.installed(engine._need_cuda()) else 1)
-        if only_ok:  # add "Ok Jarvis" to an existing training: reuse the kept "Hey Jarvis" recordings
-            kept = None
-            try:
-                kept = wakeword.load_encrypted(wakeword.RECORDINGS_FILE)
-            except Exception:
-                pass
-            self.clips = list((kept or {}).get("clips", []))
-            if not self.clips:
-                QTimer.singleShot(0, self, lambda: (QMessageBox.information(
-                    self, "Heusk", "Your “Hey Jarvis” recordings were not kept, so the full setup is needed."),
-                    self.reject()))
-                return
-            self.stack.setCurrentIndex(2)
-            if not engine.mic.running:
-                engine.mic.start()
-            QTimer.singleShot(300, self, lambda: self._prepare_clips("Ok Jarvis"))
-        elif self.stack.currentIndex() == 1:
+        if self.stack.currentIndex() == 1:
             self._start_meter()
 
     # -- pages -------------------------------------------------------------------
@@ -109,13 +90,9 @@ class SetupWizard(QDialog):
         self.rec_label = QLabel("", objectName="StateLabel", alignment=Qt.AlignCenter)
         self.rec_hint = QLabel("", objectName="Hint", wordWrap=True, alignment=Qt.AlignCenter)
         self.rec_bar = QProgressBar(maximum=N_CLIPS)
-        self.rec_title = v.itemAt(0).widget()
         for w in (self.rec_label, self.rec_hint, self.rec_bar):
             v.addWidget(w)
         v.addStretch()
-        self.skip_ok = QPushButton("Skip “Ok Jarvis”", visible=False)
-        self.skip_ok.clicked.connect(self._skip_ok)
-        v.addWidget(self.skip_ok, 0, Qt.AlignRight)
         self.stack.addWidget(p)
 
         # 3: optional normal speech
@@ -142,8 +119,7 @@ class SetupWizard(QDialog):
         v.addStretch()
         row = QHBoxLayout()
         self.retry_btn = QPushButton("Record again")
-        self.retry_btn.clicked.connect(lambda: self._go(2, lambda: self._prepare_clips(
-            "Ok Jarvis" if self.only_ok else "Hey Jarvis")))
+        self.retry_btn.clicked.connect(lambda: self._go(2, self._prepare_clips))
         self.ok_btn = QPushButton("Continue", objectName="Primary", enabled=False)
         self.ok_btn.clicked.connect(self._ask_keep)
         row.addWidget(self.retry_btn)
@@ -235,30 +211,15 @@ class SetupWizard(QDialog):
             self.dl_btn.setEnabled(True)
 
     # -- recordings --------------------------------------------------------------------------
-    def _prepare_clips(self, phrase: str = "Hey Jarvis"):
-        self.phrase = phrase
-        if phrase == "Hey Jarvis":
-            self.clips = []
-        self.ok_clips = []
-        self.rec_title.setText(f"Say “{phrase}”")
-        self.skip_ok.setVisible(phrase == "Ok Jarvis" and not self.only_ok)
+    def _prepare_clips(self):
+        self.clips = []
         self.vad = StreamingVAD()
         self._next_clip()
 
-    def _target(self) -> list:
-        return self.clips if self.phrase == "Hey Jarvis" else self.ok_clips
-
-    def _skip_ok(self):
-        self._stop_capture()
-        self.ok_clips = []
-        self._go(3)
-
     def _next_clip(self, problem: str = ""):
-        n = len(self._target())
+        n = len(self.clips)
         self.rec_bar.setValue(n)
         if n >= N_CLIPS:
-            if self.phrase == "Hey Jarvis":
-                return self._prepare_clips("Ok Jarvis")  # second wake phrase (skippable)
             self._go(3)
             return
         self.rec_label.setText(f"Get ready… ({n + 1}/{N_CLIPS})")
@@ -266,17 +227,15 @@ class SetupWizard(QDialog):
         QTimer.singleShot(900, self, self._record_clip)
 
     def _record_clip(self):
-        self.rec_label.setText(f"Say “{self.phrase}” now ({len(self._target()) + 1}/{N_CLIPS})")
+        self.rec_label.setText(f"Say “Hey Jarvis” now ({len(self.clips) + 1}/{N_CLIPS})")
         self._capture(CLIP_S, self._clip_done)
 
     def _clip_done(self, clip):
         self.vad.reset()
         speech = sum(p >= 0.5 for p in self.vad.feed(clip.astype(np.float32) / 32768)) * 0.032
         problem = wakeword.clip_problem(clip, speech)
-        if self.stack.currentIndex() != 2:  # skipped meanwhile
-            return
         if not problem:
-            self._target().append(clip)
+            self.clips.append(clip)
         self._next_clip(problem or "")
 
     def _record_speech(self):
@@ -297,9 +256,7 @@ class SetupWizard(QDialog):
 
         def work():
             try:
-                labels = ["Hey Jarvis"] * len(self.clips) + ["Ok Jarvis"] * len(self.ok_clips)
-                b.done.emit(wakeword.train(wakeword.load_base_model(), self.clips + self.ok_clips, self.speech,
-                                           labels), "")
+                b.done.emit(wakeword.train(wakeword.load_base_model(), self.clips, self.speech), "")
             except Exception as e:
                 b.done.emit(None, str(e))
 
@@ -311,18 +268,12 @@ class SetupWizard(QDialog):
             self.result.setText(f"Training failed: {err}\nPlease record again, close to the microphone.")
             return
         self.res = res
-        pp = res["per_phrase"]
-        hd, hn = pp.get("Hey Jarvis", (0, 0))
-        good = hd >= max(1, hn - 2)
+        n = len(self.clips)
+        good = res["detected"] >= max(1, n - 2)
         neg = f"{res['false']} false detections on your normal speech." if self.speech else \
             "Normal speech was skipped: false activations will be measured during normal use."
-        per = ", ".join(f"{k}: <b>{d}/{n}</b>" for k, (d, n) in pp.items())
-        ok_note = ""
-        if "Ok Jarvis" in pp and pp["Ok Jarvis"][0] < pp["Ok Jarvis"][1] - 2:
-            ok_note = ("<br>“Ok Jarvis” is not reliably recognised: the pretrained model barely reacts to it. "
-                       "“Hey Jarvis” still works. Only Mode C (full training, postponed) could fix this.")
         self.result.setText(
-            f"Recognised: {per}. {neg}{ok_note}<br><br>"
+            f"Recognised <b>{res['detected']}/{n}</b> of your recordings. {neg}<br><br>"
             f"Thresholds set from your voice: base gate {res['base_gate']}, filter {res['filter_threshold']}.<br>"
             + ("Validation passed." if good else "<b>Too few recordings were recognised.</b> Record again, "
                "saying it as you normally would."))
@@ -333,18 +284,18 @@ class SetupWizard(QDialog):
         r = self.res
         keep = QMessageBox.question(
             self, "Keep your recordings?",
-            "Heusk can keep your wake-phrase recordings on this PC, encrypted for your Windows account "
+            "Heusk can keep your 10 “Hey Jarvis” recordings on this PC, encrypted for your Windows account "
             "(a few hundred KB), so retraining never asks you to record again. You can delete them at any time "
             "in Settings > Wake word.\n\nKeep them?") == QMessageBox.Yes
         wakeword.save_encrypted(wakeword.FILTER_FILE, r["filter"])
         if keep:
-            wakeword.save_encrypted(wakeword.RECORDINGS_FILE, {"clips": self.clips, "ok_clips": self.ok_clips})
+            wakeword.save_encrypted(wakeword.RECORDINGS_FILE, {"clips": self.clips})
         else:
             wakeword.delete_file(wakeword.RECORDINGS_FILE)
         w = self.settings.data["wake_word"]
         w["base_gate"], w["filter_threshold"], w["calibrated"] = r["base_gate"], r["filter_threshold"], True
         self.settings.save()
-        self.clips, self.ok_clips, self.speech = [], [], []  # drop audio from RAM
+        self.clips, self.speech = [], []  # drop audio from RAM
         self.engine.reload_detector()
         self._go(5)
 
@@ -352,4 +303,4 @@ class SetupWizard(QDialog):
         self.cancel_dl.set()
         self._stop_capture()
         self.engine.paused = False
-        self.clips, self.ok_clips, self.speech, self._buf = [], [], [], []
+        self.clips, self.speech, self._buf = [], [], []
