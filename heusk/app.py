@@ -103,7 +103,13 @@ class HeuskApp(QObject):
         self.perf.sample()  # baseline; then one line of numbers every 5 minutes
         self.perf_timer = QTimer(interval=INTERVAL * 1000)
         self.perf_timer.timeout.connect(self.perf.sample)
+        from .core.netwatch import NetWatch
+        self.net = NetWatch()  # connection audit of Heusk and the programs it starts
+        self.perf_timer.timeout.connect(self.net.log_summary)
         self.perf_timer.start()
+        self.net_timer = QTimer(interval=30_000)
+        self.net_timer.timeout.connect(self.net.snapshot)
+        self.net_timer.start()
         self.brain.context_provider = self._llm_context
         self.window.pane_factory = self._make_google_pane
         self.window.wide_width = self.settings.get("general", "wide_width")
@@ -322,7 +328,7 @@ class HeuskApp(QObject):
                    + (" (primary)" if s is QGuiApplication.primaryScreen() else "") for s in QGuiApplication.screens()]
         dest = Path(os.environ.get("USERPROFILE", Path.home())) / "Desktop"
         out = debug_report.export(self.settings, screens, dest if dest.exists() else paths.local_dir(),
-                                  {"performance": self.perf.summary()})
+                                  {"performance": self.perf.summary(), "network": self.net.summary()})
         log.info("debug report exported")
         return str(out)
 
@@ -402,7 +408,7 @@ def main(argv=None) -> int:
 
     # Chromium (Google window) without the GPU: the game keeps it. Must be set before Qt starts.
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = ("--disable-gpu --disable-gpu-compositing --disable-background-networking "
-                                               "--disable-component-update --disable-sync --no-pings")
+                                               "--disable-component-update --disable-sync --no-pings --disable-quic")
     try:
         import PySide6.QtWebEngineWidgets  # noqa: F401  (must be imported before QApplication)
     except ImportError:

@@ -1,1 +1,1 @@
-Heusk 0.6.0: performance monitor (Settings > Logs & diagnostics), network isolation and data checks, local AI CPU pinning logged.
+Heusk 0.6.1: connection audit — which servers Heusk, the local AI engine and the Google pane connect to (Settings > Logs & diagnostics, debug report).

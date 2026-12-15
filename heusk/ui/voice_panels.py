@@ -222,5 +222,12 @@ def build_extras(app) -> dict:
                     f"{s['vram_used_mb_avg']} MB. With WoW running ({g['samples']} samples): Heusk CPU "
                     f"{g['cpu_pct_machine_avg']} %, GPU load {g['gpu_load_pct_avg']} %.")
         v.addWidget(QLabel(text, objectName="Hint", wordWrap=True))
+        n = app.net.summary()
+        lines = [f"{prog}: " + ", ".join(f"{h} ({d['why']})" for h, d in hosts.items())
+                 for prog, hosts in n["connections"].items()]
+        v.addWidget(QLabel("Connections since start (Heusk and its programs, checked every 30 s): "
+                           + ("; ".join(lines) if lines else "none.")
+                           + (f"  UNRECOGNISED: {', '.join(n['unrecognised'])}" if n["unrecognised"] else ""),
+                           objectName="Hint", wordWrap=True))
 
     return {"Logs & diagnostics": diagnostics, "Search & Firefox": search, "Wake word": wake, "Speech & vocabulary": speech, "Local AI": local_ai, "Privacy & context": privacy}

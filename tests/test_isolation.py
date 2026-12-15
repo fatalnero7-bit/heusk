@@ -17,6 +17,7 @@ ALLOWED = {
     "speech/components.py": "one-time speech components download (PyPI, Hugging Face)",
     "brain/llm.py": "local AI install (GitHub, Hugging Face) + llama-server on 127.0.0.1",
     "ui/google_pane.py": "Google search page + resolving a Google redirect without cookies",
+    "core/netwatch.py": "connection audit: reads Windows' connection table + reverse DNS names (no data sent)",
 }
 
 
@@ -177,3 +178,32 @@ def test_perf_monitor_records_numbers_only():
     assert s["samples"] == 1 and s["with_wow"]["gpu_load_pct_avg"] == 60
     assert all(isinstance(v, (int, float, bool, str, dict, type(None))) for v in s.values())
     json.dumps(s)
+
+
+
+def test_connection_audit_classification():
+    from heusk.core.netwatch import classify
+    assert classify("lb-140-82-112-3-iad.github.com").startswith("GitHub")
+    assert classify("par21s23-in-f4.1e100.net").startswith("Google")
+    assert classify("cdn-lfs.huggingface.co").startswith("Hugging Face")
+    assert classify("tracker.example.com") == "unrecognised"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows connection table")
+def test_connection_audit_sees_this_process():
+    import os
+    import threading
+    import time
+    from heusk.core.netwatch import NetWatch, connections, process_tree
+    assert os.getpid() in process_tree(os.getpid())
+    s = socket.create_connection(("github.com", 443), timeout=10)
+    try:
+        found = connections({os.getpid()})
+        assert any(port == 443 for _, _, port in found), found
+        w = NetWatch()
+        w.snapshot()
+        time.sleep(3)
+        summ = w.summary()
+        assert summ["connections"], summ
+    finally:
+        s.close()
