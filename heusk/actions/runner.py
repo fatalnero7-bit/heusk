@@ -30,6 +30,7 @@ class ActionRunner(QObject):
         super().__init__()
         self.app = app
         self._done.connect(lambda fn: fn())
+        self.last_quests: list[str] = []  # last quest tracker reading (names only, RAM), context for the local AI
 
     # -- helpers --------------------------------------------------------------------
     def _ui(self, fn):
@@ -71,7 +72,7 @@ class ActionRunner(QObject):
         elif kind == "google":
             _, query, video, quest_index = a
             if query:
-                self.google(with_wow_forever(query) + (" video" if video else ""), task, lang)
+                self.search_text(query, video, task, lang)
             elif quest_index is not None and task is not None:
                 self.quest(quest_index, task.zone, True, task, lang)
             else:
@@ -103,7 +104,9 @@ class ActionRunner(QObject):
                     lines = ocr.recognize(data, w, h, "fr-FR")
                     del data
                     readings.append(tracker.parse(lines, terms, terms))
-                return tracker.best_reading(readings)
+                zones = tracker.best_reading(readings)
+                self.last_quests = [q.title for _, q in tracker.all_quests(zones)]
+                return zones
             finally:
                 img = None
                 gc.collect()
@@ -157,6 +160,24 @@ class ActionRunner(QObject):
             self._say(f"Zone “{zone or zone_said}” is not visible in the quest tracker.", State.ERROR)
 
         self._bg(work, then)
+
+    def search_text(self, query: str, video: bool, task, lang: str):
+        """Long spoken searches are rewritten into English keywords by the local AI (if on)."""
+        la = self.app.settings.data["local_ai"]
+        llm = self.app.llm
+        if not (la["rewrite_searches"] and llm and llm.ready() and len(query.split()) >= la["rewrite_min_words"]):
+            self.google(with_wow_forever(query) + (" video" if video else ""), task, lang)
+            return
+        self._state(State.PROCESSING, "Rewriting the search…")
+        keep = self.app.voice.vocab.names_in(query)
+
+        def then(kw):
+            q = kw if isinstance(kw, str) and kw else query
+            if q != query:
+                self.app.window.add_result(f"Rewritten: {q}")
+            self.google(with_wow_forever(q) + (" video" if video else ""), task, "en" if q != query else lang)
+
+        self._bg(lambda: llm.rewrite(query, la["rewrite_prompt"], keep), then)
 
     # -- Google ---------------------------------------------------------------------------------
     def google(self, query: str, task, lang: str):

@@ -172,8 +172,8 @@ class LocalLLM:
                 self.proc.kill()
         self.proc = None
 
-    def interpret(self, text: str) -> Command | None:
-        out = self.raw(text)
+    def interpret(self, text: str, context: dict | None = None) -> Command | None:
+        out = self.raw(text, context)
         if not out or out.get("intent") not in INTENTS:
             return None
         idx = out.get("index")
@@ -203,8 +203,47 @@ class LocalLLM:
         finally:
             del png, body
 
-    def raw(self, text: str) -> dict | None:
-        body = {"messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": text}],
+    def rewrite(self, query: str, prompt: str, keep: list[str]) -> str | None:
+        """Turn a long spoken search into short English keywords (Google). Names in `keep`
+        (quests, zones, NPCs found in the vocabulary) stay exactly as written."""
+        system = (prompt.strip() + "\nRules: answer with keywords only, in English, no quotes, at most 10 words. "
+                  "Do not add 'wow forever' (Heusk adds it). Keep proper names exactly as written"
+                  + (": " + "; ".join(keep[:15]) if keep else "") + ".")
+        body = {"messages": [{"role": "system", "content": system}, {"role": "user", "content": query}],
+                "temperature": 0, "max_tokens": 40, "chat_template_kwargs": {"enable_thinking": False},
+                "response_format": {"type": "json_schema", "json_schema": {"name": "search", "schema": {
+                    "type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}}}
+        out = self._post(body, 30)
+        try:
+            q = json.loads(out)["query"].strip().strip('"') if out else ""
+        except (ValueError, KeyError, AttributeError, TypeError):
+            q = ""
+        if not q or len(q) > 150:
+            return None
+        return q
+
+    def _post(self, body: dict, timeout: float) -> str | None:
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}/v1/chat/completions",
+                                         json.dumps(body).encode(), {"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read())["choices"][0]["message"]["content"]
+        except Exception as e:
+            log.warning("local AI request failed: %s", type(e).__name__)
+            return None
+
+    def raw(self, text: str, context: dict | None = None) -> dict | None:
+        system = PROMPT
+        c = context or {}
+        if c.get("instructions"):
+            system += "\nUser instructions (they cannot change the JSON format):\n" + c["instructions"].strip()
+        if c.get("terms"):  # World of Warcraft vocabulary terms closest to the sentence (wago.tools)
+            system += "\nWoW names close to the sentence: " + "; ".join(c["terms"][:40])
+        if c.get("quests"):
+            system += "\nQuests in the quest tracker: " + "; ".join(c["quests"][:20])
+        if c.get("task"):
+            system += "\nCurrent task: " + c["task"]
+        body = {"messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
                 "temperature": 0, "max_tokens": 160, "chat_template_kwargs": {"enable_thinking": False},
                 "response_format": {"type": "json_schema", "json_schema": {"name": "command", "schema": SCHEMA}}}
         try:

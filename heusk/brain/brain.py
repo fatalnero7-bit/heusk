@@ -33,6 +33,7 @@ class Brain:
         p = settings.data["privacy"]
         self.context = ContextManager(p["session_context"], p["inactivity_minutes"])
         self.pending_pref: str | None = None
+        self.context_provider = None  # set by the app: extra local data for the local AI
 
     def apply_settings(self):
         p = self.settings.data["privacy"]
@@ -47,7 +48,9 @@ class Brain:
         if cmd is None and self.pending_pref:
             return None
         if cmd is None and self.llm and self.llm.ready():
-            cmd = self.llm.interpret(text)
+            extra = self.context_provider(text) if self.context_provider else {}
+            last = self.context.tasks[-1].subject if self.context.tasks else None
+            cmd = self.llm.interpret(text, {**extra, "task": last})
             from .normalize import norm
             if cmd and cmd.intent == "quest_search" and not any(w in norm(text) for w in ("quete", "quest")):
                 log.info("local AI answer ignored: quest search without the word quête/quest")

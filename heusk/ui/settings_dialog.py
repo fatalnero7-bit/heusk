@@ -1,11 +1,10 @@
 """Settings, split into tabs. Options for features that arrive in later
 stages are already stored, and marked as such."""
 import os
-from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
-                               QLabel, QLineEdit, QPushButton, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
+                               QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QTabWidget, QVBoxLayout, QWidget)
 
 from ..core import logging_setup, paths
 from ..version import __version__
@@ -34,6 +33,10 @@ TABS = [
     ("Local AI", "Optional. Runs on the CPU (cores 16-31) and system RAM only, never the GPU. Used only when the rules do not understand a command, and (Stage 5) for AI screen analysis.", [
         ("local_ai", "enabled", "Use the built-in local AI", "bool", None),
         ("local_ai", "context_tokens", "Context size (tokens)", "int", (2048, 32768)),
+        ("local_ai", "instructions", "Your instructions (added to its rules)", "text", None),
+        ("local_ai", "rewrite_searches", "Rewrite long searches into English keywords", "bool", None),
+        ("local_ai", "rewrite_min_words", "…only from this many words", "int", (2, 30)),
+        ("local_ai", "rewrite_prompt", "Rewriting instructions", "text", None),
     ]),
     ("Shortcut", "Example: Ctrl+Alt+T. Allowed: Ctrl, Alt, Shift, Win + a letter, digit or F1-F24.", [
         ("shortcut", "hotkey", "Global shortcut", "str", None),
@@ -144,6 +147,10 @@ class SettingsDialog(QDialog):
             w.setSingleStep(0.05 if extra[1] < 1.01 else 0.5)
             w.setValue(val)
             get = w.value
+        elif kind == "text":
+            w = QPlainTextEdit(val)
+            w.setFixedHeight(84)
+            get = w.toPlainText
         else:
             w = QLineEdit(val)
             get = w.text

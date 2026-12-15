@@ -11,6 +11,16 @@ from . import paths
 
 log = logging.getLogger("heusk.settings")
 
+LOCAL_AI_INSTRUCTIONS = (
+    "Je joue à World of Warcraft Forever (client français), personnage niveau 50, Paladin Protection (tank).\n"
+    "Je parle français, parfois avec des mots anglais du jeu (AoE, DPS, pull, farm).\n"
+    "Garde les noms de quêtes, zones et sorts exactement comme je les dis, ne les traduis pas.\n"
+    "Dans le doute, choisis une recherche Google plutôt qu'une autre action.")
+REWRITE_PROMPT = (
+    "Your job is to analyze and rebuild the received text into a Google search, in English keywords, "
+    "around the context of World of Warcraft: Forever.\n"
+    'Example: "j\'veux un guide pour farm les minerai au niveau 50 et metier 300" -> "best mining routes lvl 50 at 300"')
+
 DEFAULTS: dict = {
     "general": {
         "start_with_windows": False,
@@ -24,7 +34,8 @@ DEFAULTS: dict = {
     },
     "microphone": {"device": "default", "noise_suppression": True, "engine": "rnnoise", "strength": 70},
     "wake_word": {"mode": "B", "base_gate": 0.1, "filter_threshold": 0.5, "ignore_seconds": 2.0, "calibrated": False},
-    "local_ai": {"enabled": False, "context_tokens": 8192},
+    "local_ai": {"enabled": False, "context_tokens": 8192, "instructions": LOCAL_AI_INSTRUCTIONS,
+                 "rewrite_searches": True, "rewrite_min_words": 7, "rewrite_prompt": REWRITE_PROMPT},
     "shortcut": {"hotkey": "Ctrl+Alt+T", "start_timeout_s": 3.0, "sounds": True, "sound_volume": 15},
     "speech": {"device": "gpu", "keep_loaded": True},
     "search": {"firefox_path": "", "tracker_rect": "", "screen_mode": "ocr"},

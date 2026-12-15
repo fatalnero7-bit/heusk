@@ -98,6 +98,7 @@ class HeuskApp(QObject):
         self.brain_done.connect(self._show_outcome)
         self._lang = "fr"
         self.runner = ActionRunner(self)
+        self.brain.context_provider = self._llm_context
         self.window.pane_factory = self._make_google_pane
         self.window.wide_width = self.settings.get("general", "wide_width")
         self.window.wide_width_changed.connect(lambda w: (self.settings.set("general", "wide_width", w), self.settings.save()))
@@ -183,6 +184,13 @@ class HeuskApp(QObject):
             self.states.set(State.ERROR, detail)
         elif self.states.state is State.ERROR:
             self.states.set(State.STANDBY, self._idle_hint())
+
+    def _llm_context(self, text: str) -> dict:
+        """Local data given to the local AI with a command it must interpret: your instructions,
+        the closest WoW names (wago.tools vocabulary) and the last quest tracker reading."""
+        return {"instructions": self.settings.get("local_ai", "instructions"),
+                "terms": self.voice.vocab.relevant(text, 30),
+                "quests": self.runner.last_quests}
 
     def _make_google_pane(self, parent):
         from .ui.google_pane import GooglePane

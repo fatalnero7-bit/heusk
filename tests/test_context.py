@@ -121,3 +121,14 @@ def test_open_link_uses_the_task_with_results():
     assert res.task.subject == "guide paladin tank" and res.task.selected == 2
     r(cm, "cherche la 3e quête")  # even if a newer task without results exists
     assert r(cm, "ouvre le lien 1").task.subject == "guide paladin tank"
+
+
+
+def test_relevant_wow_terms_for_the_local_ai(tmp_path):
+    from pathlib import Path
+    from heusk.speech.vocabulary import Vocabulary
+    u = tmp_path / "v.txt"
+    u.write_text("")
+    v = Vocabulary(Path(__file__).resolve().parent.parent / "heusk/data/vocab_wow.json", u)
+    assert "Fossoyeuse" in v.relevant("un guide pour farm vers Fossoyeuse", 10)
+    assert v.names_in("la quête dans les Hautes-terres Arathies")[0] == "Hautes-terres Arathies"

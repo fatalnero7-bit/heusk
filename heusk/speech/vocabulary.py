@@ -74,6 +74,22 @@ class Vocabulary:
                 f.write(term + "\n")
             self.reload_user()
 
+    def relevant(self, text: str, n: int = 30, cutoff: int = 75) -> list[str]:
+        """The vocabulary terms closest to a sentence (context for the local AI)."""
+        if not text.strip():
+            return []
+        found = process.extract(text, self.fuzzy_terms, scorer=fuzz.partial_ratio, processor=utils.default_process,
+                                score_cutoff=cutoff, limit=n * 3)
+        out = []
+        for term, _score, _ in sorted(found, key=lambda m: (-m[1], -len(m[0]))):
+            if term not in out:
+                out.append(term)
+        return out[:n]
+
+    def names_in(self, text: str) -> list[str]:
+        """Game names said in the text (kept exactly when a search is rewritten)."""
+        return [t for t in self.relevant(text, 15, 92) if " " in t or len(t) >= 7]
+
     def hotwords(self) -> list[str]:
         return (self.user_terms + self.hints)[:50]
 

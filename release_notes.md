@@ -1,1 +1,1 @@
-Heusk 0.5.10: "ouvre le lien N" always uses the last search with numbered results; "ouvrez" and lien misheard as gain/bien/lin understood; a failed quest search no longer becomes the current task; local AI cannot invent a quest search.
+Heusk 0.5.11: local AI — your own instructions (Settings > Local AI), WoW context with each command (closest wago.tools names, quest tracker), long searches rewritten into English keywords.

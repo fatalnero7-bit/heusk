@@ -17,9 +17,14 @@ def test_llm_returns_schema_valid_command():
     llm = LocalLLM(2048, model=Path(MODEL), mmproj=Path("none"), server=server)
     try:
         assert llm.start(), "llama-server did not start"
-        out = llm.raw("pourrais-tu me dénicher des infos sur le donjon de Rochenoire")
+        out = llm.raw("pourrais-tu me dénicher des infos sur le donjon de Rochenoire",
+                      {"instructions": "Je joue Paladin tank.", "terms": ["Profondeurs de Rochenoire"], "quests": [],
+                       "task": None})
         assert out is not None and set(out) >= {"intent", "index", "query", "video"}
         assert out["intent"] in INTENTS + ("unknown",)
+        from heusk.core.settings import REWRITE_PROMPT
+        kw = llm.rewrite("j'veux un guide pour farm les minerai au niveau 50 et metier 300", REWRITE_PROMPT, [])
+        assert kw is None or (isinstance(kw, str) and 0 < len(kw) <= 150)
     finally:
         llm.stop()
     assert not llm.ready()
