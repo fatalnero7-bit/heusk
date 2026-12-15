@@ -27,6 +27,8 @@ def test_search_url_and_link_routing():
     assert G.route(QUrl("https://www.google.com/search?q=x&tbm=isch")) == ("stay", None)
     assert G.route(QUrl("https://consent.google.com/save")) == ("stay", None)
     assert G.route(QUrl("https://accounts.google.com/signin")) == ("block", None)
+    assert G.route(QUrl("https://www.google.com/sorry/index?continue=x")) == ("stay", None)
+    assert G.route(QUrl("https://www.google.com/httpservice/retry/enablejs?sei=x")) == ("stay", None)
     assert G.route(QUrl("https://www.wowhead.com/x")) == ("firefox", "https://www.wowhead.com/x")
     assert G.is_redirect("https://www.google.fr/url?sa=t") and not G.is_redirect("https://www.wowhead.com/url")
 

@@ -95,7 +95,7 @@ def search_url(query: str, lang: str = "fr") -> str:
 
 
 REDIRECTS = ("/url", "/goto", "/aclk", "/imgres", "/interstitial")
-STAY = ("/search", "/webhp", "/sorry", "/")  # Google pages that may load inside Heusk
+SIGN_IN = ("/signin", "/ServiceLogin", "/accounts", "/v3/signin")
 
 
 def _is_google(host: str) -> bool:
@@ -122,15 +122,15 @@ def route(url: QUrl) -> tuple[str, str | None]:
     if "consent." in host and _is_google(host):
         return "stay", None
     if _is_google(host):
+        if host.startswith(("accounts.", "myaccount.", "myactivity.")) or p.path.startswith(SIGN_IN):
+            return "block", None  # never a Google account inside Heusk
         if p.path in REDIRECTS:
             for vals in parse_qs(p.query).values():  # real address in a parameter
                 for v in vals:
                     if re.match(r"https?://", v) and not _is_google(urlparse(v).netloc):
                         return "firefox", v
             return "firefox", s  # resolved without cookies by Heusk before Firefox opens it
-        if p.path in STAY or p.path.startswith("/search"):
-            return "stay", None
-        return "block", None
+        return "stay", None  # Google's own pages (results, tabs, checks before the results) load here
     return "firefox", s
 
 
@@ -232,7 +232,7 @@ class GooglePane(QFrame):
     def _loaded(self, ok: bool):
         if not ok:
             self.title.setText("GOOGLE — page failed to load")
-            self.results.emit([])
+            self.results.emit([], False)
             return
         host = self.page.url().host()
         if "consent." in host and self._consent_tries < 3:

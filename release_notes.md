@@ -1,1 +1,1 @@
-Heusk 0.5.6: Google results numbered with the new google.com/goto links; clicking a result opens it in Firefox (the real address is found without cookies), never inside Heusk.
+Heusk 0.5.7: Google pages load again (0.5.6 blocked Google's own check pages); no more "Searching Google" stuck after a failed load.
