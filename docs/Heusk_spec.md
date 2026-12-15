@@ -1300,7 +1300,7 @@ Most important section for a restart: what was proven, where, and what is still 
 | Google pane | WoW kept keyboard focus when results appeared; numbered results; links open in Firefox by voice and by click |
 | User verdict at 0.5.11 | "happy with current results" |
 
-### Stage 6 automatic tests (0.6.0, Windows CI): 121 passing
+### Stage 6 automatic tests (0.6.0-0.6.1, Windows CI): 123 passing
 | Area | What is proven |
 |---|---|
 | Network isolation | network code exists only in the 4 allowed modules (code scan) |
@@ -1309,6 +1309,7 @@ Most important section for a restart: what was proven, where, and what is still 
 | Deletion | wake-word recordings and preferences are encrypted on disk (text not readable) and gone after deletion |
 | Session context | RAM only: the module has no file access |
 | Performance monitor | numbers only, summary serialisable |
+| Connection audit (0.6.1) | destinations classified (Google, GitHub, PyPI, Hugging Face, unrecognised); on Windows, a real outgoing connection of the process is seen in the connection table |
 
 ### Not measured yet (Stage 6, during normal use only, never a dedicated test session)
 - False activations per hour (counter in Settings > Wake word).
@@ -1316,3 +1317,4 @@ Most important section for a restart: what was proven, where, and what is still 
 - Focus when Firefox opens a link by voice with WoW in the foreground (confirmed for the Google pane, to confirm for Firefox).
 - CPU/RAM/GPU use of Heusk at idle and while gaming: performance monitor, read from a debug report after normal use.
 - Uninstaller deleting user data: not testable automatically (manual check at Stage 7).
+- Connections of Heusk, the local AI engine and the Google pane in real use: connection audit, read from a debug report after normal use (the local AI engine should have 0 outside connections).
