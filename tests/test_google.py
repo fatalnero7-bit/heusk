@@ -33,6 +33,14 @@ def test_search_url_and_link_routing():
     assert G.is_redirect("https://www.google.fr/url?sa=t") and not G.is_redirect("https://www.wowhead.com/url")
 
 
+def test_only_consent_and_captcha_cookies_are_kept():
+    assert G.keep_cookie("SOCS", ".google.com") and G.keep_cookie("GOOGLE_ABUSE_EXEMPTION", ".google.fr")
+    assert not G.keep_cookie("NID", ".google.com") and not G.keep_cookie("AEC", ".google.com")
+    assert not G.keep_cookie("SOCS", ".evil.com")
+    ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) QtWebEngine/6.10.3 Chrome/130.0.6723.192 Safari/537.36"
+    assert "QtWebEngine" not in G.normal_user_agent(ua) and "Chrome/130" in G.normal_user_agent(ua)
+
+
 def test_pane_accepts_only_a_query_string():
     params = list(inspect.signature(G.GooglePane.search).parameters)
     assert params == ["self", "query", "lang"]

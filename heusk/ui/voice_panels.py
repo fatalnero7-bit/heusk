@@ -209,6 +209,19 @@ def build_extras(app) -> dict:
                 + f"\n\nOCR languages: {', '.join(ocr.languages()) or 'none'}"))
 
         v.addLayout(row(btn("Select quest tracker area", select), btn("Test reading", test)))
+
+        def forget():
+            from .google_pane import forget_kept_cookies
+            if app.window.pane is not None:
+                app.window.pane.forget_cookies()
+            else:
+                forget_kept_cookies()
+            QMessageBox.information(dlg, "Heusk", "Google cookies forgotten (consent choice and captcha exemption).")
+
+        v.addLayout(row(btn("Forget Google cookies", forget)))
+        v.addWidget(QLabel("Kept between launches, encrypted: only your “Reject all” choice and the proof of a solved "
+                           "captcha. All other Google cookies are forgotten when Heusk closes.", objectName="Hint",
+                           wordWrap=True))
         v.addWidget(info)
 
     def diagnostics(v, dlg):

@@ -11,6 +11,7 @@ import re
 from urllib.parse import parse_qs, quote_plus, urlparse
 
 from PySide6.QtCore import QTimer, QUrl, Signal
+from PySide6.QtNetwork import QNetworkCookie
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
@@ -98,6 +99,52 @@ NUMBER_JS = r"""
   return JSON.stringify({results: out, stats});
 })()
 """
+
+
+# Only these Google cookies are kept between launches (encrypted): the "Reject all" choice
+# and the proof of a solved captcha. Every other cookie (NID, AEC… tracking) is forgotten.
+KEEP_COOKIES = {"SOCS", "CONSENT", "GOOGLE_ABUSE_EXEMPTION"}
+
+
+def keep_cookie(name: str, domain: str) -> bool:
+    return name in KEEP_COOKIES and bool(re.search(r"(^|\.)google\.[a-z.]+$", domain.lower().lstrip(".")))
+
+
+def normal_user_agent(ua: str) -> str:
+    """Announce the ordinary Chrome Heusk's browser is underneath (no 'QtWebEngine' token)."""
+    return re.sub(r"\s*QtWebEngine/[\d.]+", "", ua)
+
+
+def _cookie_file():
+    from ..core import paths
+    return paths.config_dir() / "google_cookies.bin"
+
+
+def load_kept_cookies() -> dict:
+    import sys
+    f = _cookie_file()
+    if sys.platform != "win32" or not f.exists():
+        return {}
+    from ..core import secure
+    try:
+        return json.loads(secure.unprotect(f.read_bytes()).decode("utf-8"))
+    except Exception:
+        return {}
+
+
+def save_kept_cookies(cookies: dict) -> None:
+    import sys
+    if sys.platform != "win32":
+        return
+    from ..core import secure
+    if cookies:
+        _cookie_file().write_bytes(secure.protect(json.dumps(cookies).encode("utf-8")))
+    else:
+        _cookie_file().unlink(missing_ok=True)
+
+
+def forget_kept_cookies() -> None:
+    _cookie_file().unlink(missing_ok=True)
 
 
 def search_url(query: str, lang: str = "fr") -> str:
@@ -212,6 +259,15 @@ class GooglePane(QFrame):
         self.profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.NoPersistentCookies)
         self.profile.setHttpAcceptLanguage("fr-FR,fr;q=0.9,en;q=0.8")
         self.profile.setSpellCheckEnabled(False)
+        self.profile.setHttpUserAgent(normal_user_agent(self.profile.httpUserAgent()))
+        # Restore the kept Google cookies (consent refusal, captcha exemption), then watch for new ones
+        self._kept = load_kept_cookies()
+        store = self.profile.cookieStore()
+        for raw in self._kept.values():
+            for c in QNetworkCookie.parseCookies(raw.encode("utf-8")):
+                store.setCookie(c, QUrl("https://www.google.com"))
+        store.cookieAdded.connect(self._cookie_added)
+        store.cookieRemoved.connect(self._cookie_removed)
         self.view = QWebEngineView(self)
         self.page = _Page(self.profile, self.view)
         s = self.page.settings()
@@ -234,6 +290,26 @@ class GooglePane(QFrame):
         lay.addLayout(head)
         lay.addWidget(self.view, 1)
         self._consent_tries = 0
+
+    def _cookie_added(self, c):
+        name, domain = bytes(c.name()).decode("latin-1"), c.domain()
+        if keep_cookie(name, domain):
+            raw = bytes(c.toRawForm()).decode("latin-1")
+            if self._kept.get(name) != raw:
+                self._kept[name] = raw
+                save_kept_cookies(self._kept)
+                log.info("google cookie kept: %s", name)  # the name only, never the value
+
+    def _cookie_removed(self, c):
+        name = bytes(c.name()).decode("latin-1")
+        if name in self._kept and keep_cookie(name, c.domain()):
+            self._kept.pop(name)
+            save_kept_cookies(self._kept)
+
+    def forget_cookies(self):
+        self._kept = {}
+        forget_kept_cookies()
+        self.profile.cookieStore().deleteAllCookies()
 
     def search(self, query: str, lang: str = "fr") -> None:
         """The only input: the plain-text query."""
