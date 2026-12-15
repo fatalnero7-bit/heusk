@@ -108,3 +108,16 @@ def test_every_search_ends_with_wow_forever():
     assert with_wow_forever("un guide pour Paladin Tank") == "un guide pour Paladin Tank wow forever"
     assert with_wow_forever("talents paladin WoW Forever") == "talents paladin WoW Forever"
     assert with_wow_forever("Un échantillon de Limon... wow forever") == "Un échantillon de Limon... wow forever"
+
+
+
+def test_open_link_uses_the_task_with_results():
+    cm = ContextManager()
+    r(cm, "cherche guide paladin tank")
+    cm.tasks[-1].results = [{"n": 1, "title": "a", "url": "https://a"}, {"n": 2, "title": "b", "url": "https://b"}]
+    failed = r(cm, "cherche la 2e quête de gain").task
+    cm.drop(failed)
+    res = r(cm, "ouvre le deuxième lien")
+    assert res.task.subject == "guide paladin tank" and res.task.selected == 2
+    r(cm, "cherche la 3e quête")  # even if a newer task without results exists
+    assert r(cm, "ouvre le lien 1").task.subject == "guide paladin tank"

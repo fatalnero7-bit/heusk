@@ -56,6 +56,12 @@ class ContextManager:
         now = time.monotonic()
         self.tasks = [t for t in self.tasks if now - t.updated < self.timeout][-self.max_tasks:]
 
+    def drop(self, task) -> None:
+        """A task whose action failed (e.g. quest not found) does not stay current."""
+        with self._lock:
+            if task in self.tasks:
+                self.tasks.remove(task)
+
     def summary(self) -> str:
         with self._lock:
             self._expire()
@@ -104,6 +110,10 @@ class ContextManager:
         return [t for t in reversed(self.tasks) if last.updated - t.updated <= self.ambiguity]
 
     def _followup(self, cmd: Command) -> Resolution:
+        if cmd.intent == "open_link":  # links belong to the latest task that has numbered results
+            with_results = [t for t in reversed(self.tasks) if t.results]
+            if with_results:
+                return self._apply(cmd, with_results[0])
         cands = self._candidates()
         if not cands:
             what = "search results to open" if cmd.intent == "open_link" else "current task to refer to"

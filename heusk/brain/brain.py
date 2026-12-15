@@ -48,6 +48,10 @@ class Brain:
             return None
         if cmd is None and self.llm and self.llm.ready():
             cmd = self.llm.interpret(text)
+            from .normalize import norm
+            if cmd and cmd.intent == "quest_search" and not any(w in norm(text) for w in ("quete", "quest")):
+                log.info("local AI answer ignored: quest search without the word quête/quest")
+                cmd = None
             if cmd:
                 log.info("command understood by the local AI (%s)", cmd.intent)
                 if cmd.intent == "web_search" and cmd.query:

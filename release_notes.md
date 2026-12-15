@@ -1,1 +1,1 @@
-Heusk 0.5.9: "ouvre le lien N" works after clicking a result; every search ends with "wow forever"; Firefox comes up faster (focused when you click a result yourself).
+Heusk 0.5.10: "ouvre le lien N" always uses the last search with numbered results; "ouvrez" and lien misheard as gain/bien/lin understood; a failed quest search no longer becomes the current task; local AI cannot invent a quest search.

@@ -54,6 +54,8 @@ CASES = [
     ("open the second result", "open_link", {"index": 2}),
     ("ouvre la 2e vidéo", "open_link", {"index": 2}),
     ("ouvre le troisième", "open_link", {"index": 3}),
+    ("Ouvrez le deuxième gain", "open_link", {"index": 2}),
+    ("ouvre le premier bien", "open_link", {"index": 1}),
     # open sites
     ("ouvre wowhead", "open_site", {"site": "wowhead.com"}),
     ("va sur youtube", "open_site", {"site": "youtube.com"}),

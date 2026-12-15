@@ -9,7 +9,7 @@ from .normalize import CARD, norm, ordinal, original_tail, strip_accents
 
 SEARCH_VERBS = {"cherche", "recherche", "trouve", "trouver", "chercher", "rechercher", "regarde", "search",
                 "find", "google", "googler", "lookup"}
-OPEN_VERBS = {"ouvre", "ouvrir", "open", "lance", "clique", "click", "affiche", "montre"}
+OPEN_VERBS = {"ouvre", "ouvrir", "ouvrez", "ouvres", "open", "lance", "clique", "click", "affiche", "montre"}
 GO_PHRASES = ("va sur", "aller sur", "vas sur", "go to", "go on", "navigate to")
 ME = {"moi", "me", "nous", "pour", "for", "us"}
 SCREEN = r"(ecran|screen)"
@@ -18,7 +18,8 @@ REF_WORDS = {"aussi", "too", "also", "ca", "cela", "it", "that", "this", "ce", "
              "en", "une", "un", "a", "an", "de", "du", "sur", "about", "of", "sujet", "meme", "chose", "video",
              "videos", "youtube", "moi", "me", "pour", "for"}
 VIDEO = re.compile(r"\b(videos?|youtube)\b")
-RESOURCE = r"(lien|liens|link|links|resultat|result|guide|site|page|video|article)"
+# "lien" is often heard as "gain", "bien", "lin" by Whisper
+RESOURCE = r"(lien|liens|link|links|resultat|result|guide|site|page|video|article|gain|bien|lin|liane)"
 SITES = {"wowhead": "wowhead.com", "youtube": "youtube.com", "reddit": "reddit.com", "twitch": "twitch.tv",
          "google": "google.com", "wago": "wago.io", "curseforge": "curseforge.com", "icy veins": "icy-veins.com",
          "icyveins": "icy-veins.com", "raider io": "raider.io", "raiderio": "raider.io", "warcraft logs":

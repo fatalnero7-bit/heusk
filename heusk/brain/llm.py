@@ -40,6 +40,8 @@ SCHEMA = {
 PROMPT = """You turn one voice command from a French World of Warcraft player (French, English or mixed) into JSON.
 Intents:
 - quest_search: a quest shown in the in-game quest tracker, by position (index 1..n, -1 = last), optional zone.
+  Only when the user says "quête"/"quest". "ouvre le deuxième …" without that word is open_link (speech
+  recognition may mishear "lien" as "gain", "bien", "lin").
 - web_search: a Google search; query = the search text in the user's own words (no "cherche", no "stp").
 - open_link: open search result number index. open_site: open a website (site = domain).
 - read_screen: mode "read" = read the text, "analyse" = describe the screen.

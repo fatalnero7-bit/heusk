@@ -119,6 +119,9 @@ class ActionRunner(QObject):
             if q is None and zone and msg.startswith("Zone") and not retried and self.app.voice.last_audio is not None:
                 return self._second_pass(zones, index, zone, video, task, lang)
             if q is None:
+                if task is not None:
+                    self.app.brain.context.drop(task)  # a failed quest search does not become the current task
+                    self.app.window.context_label.setText(self.app.brain.context.summary())
                 self._say(msg, State.ERROR)
                 return
             query = tracker.query_for(q, video)
