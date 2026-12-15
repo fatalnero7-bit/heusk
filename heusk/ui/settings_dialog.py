@@ -41,6 +41,7 @@ TABS = [
     ("Shortcut", "Example: Ctrl+Alt+T. Allowed: Ctrl, Alt, Shift, Win + a letter, digit or F1-F24.", [
         ("shortcut", "hotkey", "Global shortcut", "str", None),
         ("shortcut", "start_timeout_s", "Wait for speech (s)", "float", (1.0, 10.0)),
+        ("shortcut", "end_silence_s", "Pause that ends a command (s)", "float", (0.5, 3.0)),
         ("shortcut", "sounds", "Discreet sound on activation / end", "bool", None),
         ("shortcut", "sound_volume", "Sound volume (%)", "int", (1, 100)),
     ]),

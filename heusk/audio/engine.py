@@ -201,7 +201,8 @@ class VoiceEngine(QObject):
             self.stats.activations += 1
         if self.settings.get("shortcut", "sounds"):
             sounds.play("start", self.settings.get("shortcut", "sound_volume"))
-        self.endpoint = CommandEndpoint(start_timeout=timeout or self.settings.get("shortcut", "start_timeout_s"))
+        self.endpoint = CommandEndpoint(start_timeout=timeout or self.settings.get("shortcut", "start_timeout_s"),
+                                        silence=self.settings.get("shortcut", "end_silence_s"))
         self.recording = []  # the command starts after the wake word, never before
         self.state.emit(State.LISTENING, "Listening…")
 
