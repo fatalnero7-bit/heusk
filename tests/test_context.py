@@ -100,3 +100,11 @@ def test_preferences_separate_and_confirmed(tmp_path):
     assert store.load() == ["je préfère des réponses courtes"]
     b.handle("efface la session")
     assert store.load() == ["je préfère des réponses courtes"]  # session clear never touches preferences
+
+
+
+def test_every_search_ends_with_wow_forever():
+    from heusk.actions.runner import with_wow_forever
+    assert with_wow_forever("un guide pour Paladin Tank") == "un guide pour Paladin Tank wow forever"
+    assert with_wow_forever("talents paladin WoW Forever") == "talents paladin WoW Forever"
+    assert with_wow_forever("Un échantillon de Limon... wow forever") == "Un échantillon de Limon... wow forever"

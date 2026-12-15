@@ -73,31 +73,44 @@ def _firefox_windows() -> list[int]:
     return found  # z-order: topmost first
 
 
-def open_url(url: str, configured_path: str = "") -> str:
-    """Returns '' on success, or a message for the user."""
+def open_url(url: str, configured_path: str = "", user_click: bool = False) -> str:
+    """Returns '' on success, or a message for the user.
+    Voice command (the game has focus): Firefox comes to the front WITHOUT keyboard focus.
+    user_click (the user clicked a result in Heusk with the mouse): Firefox is focused at once."""
     url = safe_url(url)
     if not url:
         return "That address cannot be opened."
     ff = find_firefox(configured_path)
     if not ff:
         return "Firefox was not found. Set its path in Settings > Search & Firefox."
-    if sys.platform == "win32":
-        ok = ctypes.windll.user32.LockSetForegroundWindow(LSFW_LOCK)
-        log.info("foreground lock %s", "on" if ok else "refused by Windows")
+    user32 = ctypes.windll.user32 if sys.platform == "win32" else None
+    if user32:
+        if user_click:
+            user32.AllowSetForegroundWindow(-1)  # ASFW_ANY: Heusk has the focus, Firefox may take it
+        else:
+            ok = user32.LockSetForegroundWindow(LSFW_LOCK)
+            log.info("foreground lock %s", "on" if ok else "refused by Windows")
     subprocess.Popen(command(ff, url), close_fds=True)
-    log.info("link opened in Firefox")
+    log.info("link opened in Firefox (%s)", "click" if user_click else "voice")
 
-    def raise_later():  # bring Firefox to the front, without focus, once the tab is there
-        time.sleep(1.2)
+    def bring_up():  # Firefox to the front as soon as its window answers (checked every 0.1 s)
+        from ..ui import win32
         try:
-            from ..ui import win32
-            wins = _firefox_windows()
-            if wins:
-                win32.show_front_no_focus(wins[0], restore=False)
+            for i in range(25):
+                time.sleep(0.1)
+                wins = _firefox_windows()
+                if wins:
+                    if user_click:
+                        user32.SetForegroundWindow(ctypes.c_void_p(wins[0]))
+                    else:
+                        win32.show_front_no_focus(wins[0], restore=False)
+                    if i >= 3:  # a few more times: the new tab can arrive a moment later
+                        break
         finally:
-            time.sleep(2)
-            ctypes.windll.user32.LockSetForegroundWindow(LSFW_UNLOCK)
+            if not user_click:
+                time.sleep(1.5)
+                user32.LockSetForegroundWindow(LSFW_UNLOCK)
 
-    if sys.platform == "win32":
-        threading.Thread(target=raise_later, daemon=True).start()
+    if user32:
+        threading.Thread(target=bring_up, daemon=True).start()
     return ""

@@ -4,6 +4,7 @@ UI thread; captures and widgets stay on it. Screenshots live in RAM only and
 are released after use."""
 import gc
 import logging
+import re
 import threading
 
 from PySide6.QtCore import QObject, Signal
@@ -13,6 +14,13 @@ from ..core.states import State
 from . import capture, firefox, ocr, tracker
 
 log = logging.getLogger("heusk.actions")
+
+
+def with_wow_forever(query: str) -> str:
+    """Heusk is for World of Warcraft Forever: every search ends with "wow forever"
+    (user decision), unless the user already said it."""
+    q = query.strip()
+    return q if re.search(r"\bwow\s*forever\b", q, re.I) else f"{q} wow forever"
 
 
 class ActionRunner(QObject):
@@ -63,7 +71,7 @@ class ActionRunner(QObject):
         elif kind == "google":
             _, query, video, quest_index = a
             if query:
-                self.google(query + (" video" if video else ""), task, lang)
+                self.google(with_wow_forever(query) + (" video" if video else ""), task, lang)
             elif quest_index is not None and task is not None:
                 self.quest(quest_index, task.zone, True, task, lang)
             else:
@@ -181,17 +189,17 @@ class ActionRunner(QObject):
             return
         self.open_url(results[n - 1]["url"], f"link {n}: {results[n - 1]['title']}")
 
-    def open_url(self, url: str, label: str = ""):
+    def open_url(self, url: str, label: str = "", user_click: bool = False):
         from ..ui.google_pane import is_redirect, resolve_redirect
         if is_redirect(url):  # Google hides the address: ask Google (no cookies) where it points
             def opened(real):
                 if isinstance(real, str) and real:
-                    self.open_url(real, label)
+                    self.open_url(real, label, user_click)
                 else:
                     self._say("Could not find where this Google link leads.", State.ERROR)
             self._bg(lambda: resolve_redirect(url), opened)
             return
-        msg = firefox.open_url(url, self.app.settings.get("search", "firefox_path"))
+        msg = firefox.open_url(url, self.app.settings.get("search", "firefox_path"), user_click)
         self._say(msg or f"Opened in Firefox: {label or url}", State.ERROR if msg else State.COMPLETED)
 
     # -- screen -------------------------------------------------------------------------------------

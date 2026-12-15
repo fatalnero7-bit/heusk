@@ -178,6 +178,7 @@ def resolve_redirect(url: str, timeout: float = 6.0) -> str | None:
 
 class _Page(QWebEnginePage):
     link = Signal(str)
+    blocked = False  # set when Heusk itself stops a navigation (link sent to Firefox)
 
     def acceptNavigationRequest(self, url, nav_type, is_main_frame):
         if not is_main_frame:
@@ -185,8 +186,11 @@ class _Page(QWebEnginePage):
         # Every navigation is checked (Google opens results from scripts, not only plain clicks)
         kind, target = route(url)
         if kind == "firefox":
+            self.blocked = True
             self.link.emit(target)
             return False
+        if kind == "block":
+            self.blocked = True
         return kind == "stay"
 
     def createWindow(self, _type):  # target=_blank links: catch the URL, open nothing here
@@ -236,14 +240,21 @@ class GooglePane(QFrame):
         if not isinstance(query, str) or not query.strip():
             return
         self._consent_tries = 0
+        self._count = -1
+        self.page.blocked = False
         self.title.setText("GOOGLE — searching…")
         self.view.setUrl(QUrl(search_url(query.strip(), lang)))
 
     def _loaded(self, ok: bool):
         if not ok:
+            if self.page.blocked:  # Heusk stopped it (link sent to Firefox): the results page stays as is
+                self.page.blocked = False
+                return
             self.title.setText("GOOGLE — page failed to load")
-            self.results.emit([], False)
+            if getattr(self, "_count", -1) < 0:  # never erase results already numbered
+                self.results.emit([], False)
             return
+        self.page.blocked = False
         host = self.page.url().host()
         if "consent." in host and self._consent_tries < 3:
             self._consent_tries += 1

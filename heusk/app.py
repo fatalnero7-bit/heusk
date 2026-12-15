@@ -188,7 +188,7 @@ class HeuskApp(QObject):
         from .ui.google_pane import GooglePane
         pane = GooglePane(parent)
         pane.results.connect(self.runner.on_results)
-        pane.open_link.connect(lambda url: self.runner.open_url(url))
+        pane.open_link.connect(lambda url: self.runner.open_url(url, user_click=True))  # a mouse click
         return pane
 
     def on_command(self, text: str, lang: str):

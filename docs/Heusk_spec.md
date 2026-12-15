@@ -1073,6 +1073,8 @@ When a requirement is technically impossible or cannot be guaranteed, explain th
 - Quest commands: "Hey Jarvis, cherche la Xe quête sur mon écran" plus natural variations; two-pass recognition, no screen capture before the command (sections 5 and 13).
 - Accepted recommendations: 30-50 Whisper hotwords plus fuzzy correction; optional 20-second normal-speech recording for the Mode B filter; Stage 1 LLM benchmark against newer small Qwen vision models.
 - Search results are numbered for voice selection; ads and videos are excluded.
+- Every Google search ends with "wow forever" (user decision, Stage 5), unless the user already said it.
+- Opening a result: by voice (the game has focus), Firefox comes to the front without keyboard focus; by a mouse click on a result in Heusk (the user is at the desktop), Firefox is focused immediately (user decision, Stage 5). Firefox is brought up as soon as its window answers (checked every 0.1 s).
 - Google results are shown inside the main Heusk window (user decision, Stage 5): the window widens to the right (about 1000 px, remembered) when a search runs and shrinks back with "Close results".
 - Noise suppression: RNNoise and DeepFilterNet, switchable.
 - Updates: GitHub Releases, public repository; releases published automatically from the main branch, installed copies update themselves (section 21).
