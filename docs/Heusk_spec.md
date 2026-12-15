@@ -1200,3 +1200,101 @@ Both stages are complete and tested by the user. Repository: fatalnero7-bit/heus
 - Screen reading: primary monitor only, RAM only; OCR by default, local AI description (1280 px, about 15 s) for "analyse" or when chosen in Settings.
 - Tests in CI (Windows): numbering script on a Google-like page, link routing, isolation, Firefox URL safety, Windows OCR on rendered text, and the user's reference capture read with real French Windows OCR (6+ quests, quest 2 = "Un échantillon de Limon").
 - To check on the user's PC in normal use: real Google layout, focus with WoW when Firefox opens and when results appear, OCR over changing game backgrounds.
+
+## 28. Implementation prompt: rebuild Heusk from zero (state at version 0.5.11)
+
+Use this section as instructions if the project must be rebuilt. It describes what was actually built and validated. Sections 1-24 stay the requirements; sections 25-27 are the stage reports; section 29 holds every test result. The rules in section 1 still apply: plan each stage first and wait for explicit approval before coding.
+
+### A. Project and delivery
+- Repository: GitHub `fatalnero7-bit/heusk` (public). Branch `main` = released code. Stable points (frozen branches, never deleted): `stable-0.4.0`, `stable-0.5.11`.
+- Python 3.12, PySide6 6.10.3 (Essentials + Addons for QtWebEngine). Everything is built by GitHub Actions on `windows-latest` (the user has no development tools): tests, PyInstaller executables, Inno Setup installer.
+- Executables: `Heusk.exe` (small launcher), `HeuskUpdater.exe` (windowless), `app\<version>\HeuskCore.exe` (the app, PyInstaller onedir), `HeuskFocusTest.exe` (test tool). Per-user install in `%LOCALAPPDATA%\Programs\Heusk`, no administrator rights. Installer compression `lzma2/fast`.
+- Versioned install: an update is unpacked next to the running version and `current.txt` is switched atomically; `previous.txt` is kept; `pending.json` counts start attempts and the launcher returns to the previous version after 3 failed starts.
+- Automatic releases: every push to `main` with a new number in `heusk/version.py` builds, tests, signs (ed25519, private key in the `HEUSK_SIGNING_KEY` Actions secret, public key in `heusk/core/update_check.py`) and publishes release `vX.Y.Z` with a short `release_notes.md`. Installed copies check at startup (after 20 s) and daily, download, verify the signature, and restart into the update at the next idle moment.
+- CI speed: the French Windows OCR language (`Add-WindowsCapability Language.OCR~~~fr-FR`) takes about 15 min to install, so it only runs when OCR/tracker code or tracker test images change. A normal build takes about 9 minutes. Failing tests are written as GitHub annotations (readable without a login).
+- A "Rebuild vocabulary" option of the build workflow (manual run) regenerates the vocabulary from wago.tools, bumps the patch version and publishes automatically.
+- Settings: `%APPDATA%\Heusk\settings.json` (unknown keys ignored, missing keys default, corrupt file set aside). Logs: `%LOCALAPPDATA%\Heusk\logs` (5 x 2 MB; lines with user content tagged `sensitive` are dropped unless "detailed debug", which is off again after a restart). Debug report: zip on the Desktop. Sensitive files (voice filter, recordings, preferences) are DPAPI-encrypted.
+- The whole process is pinned to logical CPUs 16-31 (`SetProcessAffinityMask` with the process handle as a pointer-sized value; the Stage 1 bug passed it as a 32-bit int).
+
+### B. Window and focus
+- Normal Windows window: taskbar button, dark title bar (DWM), movable, resizable, size/position remembered, opens at startup and never hides itself; the title-bar X hides to the tray (tray menu: Show, Mute, Settings, Exit). Single instance (a second launch shows the window).
+- Heusk never takes keyboard focus by itself: it is shown and raised only with `SW_SHOWNOACTIVATE` / `SetWindowPos(..., SWP_NOACTIVATE)`. The user may click it to focus it. Dialogs the user opens (Settings, Replay editor, wizard) may take focus.
+- Any extra full-screen window opened from the modal Settings dialog (e.g. the quest tracker area selector) must itself be `ApplicationModal`, raised and activated, or it receives no clicks.
+- Dark theme, amber accent `#E8A23A`, Segoe UI Variable; states shown with a coloured orb; results list; footer shows the session context; "Edit & run again" (replay, optional vocabulary word); "Clear session".
+
+### C. Voice pipeline
+- Microphone: `sounddevice` (WASAPI) 48 kHz mono float32, 480-sample frames → noise suppression → `soxr` to 16 kHz → int16 chunks of 1280 samples (80 ms). Mute closes the stream. Device loss (no audio for 2 s) → retry every 2 s with a PortAudio re-initialisation.
+- Noise suppression: RNNoise (`rnnoise.dll` from the `pyrnnoise` wheel, used through ctypes) or DeepFilterNet (official libDF C API `df.dll` built in CI with `cargo build --release -p deep_filter --features capi` at commit `7b14b89`, model `DeepFilterNet3_onnx.tar.gz`). Strength = dry/wet mix (RNNoise) or attenuation limit 6-60 dB (DeepFilterNet). Falls back to RNNoise, then off.
+- Wake word Mode B: openWakeWord 0.6.0 pretrained `hey_jarvis` as a gate + personal logistic-regression filter (openWakeWord custom-verifier features) trained on the user's ~10 clips and optional 20 s of normal speech. Thresholds computed from the user's clips: gate = 0.5 x 20th percentile of clip peaks (0.02-0.1); filter 0.5, lowered (never below 0.3) until 9/10 clips pass. 2 s ignore period, applied only after a real command.
+- **The wake-word detector must receive every audio chunk, also while a command is recorded** (otherwise its memory keeps the old "Hey Jarvis" and it re-activates by itself 2-5 times).
+- Command recording starts after the wake word. Speech already going on when listening starts is the end of "Jarvis": skipped and trimmed if it stops within 0.6 s, treated as the command if longer. Silero VAD (the ONNX model shipped in faster-whisper, 512-sample windows + 64 context): 3 s to start, ends after 0.7 s of silence, 15 s max, under 0.3 s of speech = no command. Activation and end sounds: soft 440/554 Hz tones with a smooth envelope, volume setting (default 15 %).
+- Shortcut: `RegisterHotKey` (Ctrl+Alt+T, MOD_NOREPEAT) on its own message-loop thread; pressing it while listening cancels.
+- Whisper: faster-whisper 1.2.1, large-v3-turbo (`mobiuslabsgmbh/faster-whisper-large-v3-turbo`), GPU int8_float16, CPU int8 fallback, kept loaded by default. CUDA 12 DLLs come from the PyPI wheels `nvidia-cublas-cu12 12.9.2.10` and `nvidia-cudnn-cu12 9.29.0.40`; they and the model are downloaded once inside Heusk (wizard, SHA-256 checked, resumable) because GitHub release files are limited to 2 GB. The CUDA folder must be added to the DLL path before faster-whisper is imported.
+- Language: French unless the English probability is more than twice the French one. Segments with no-speech > 0.6 or avg log-prob < -1 are dropped, and known Whisper inventions on silence are filtered ("Sous-titrage Société Radio-Canada", "Merci d'avoir regardé", "Thanks for watching"…). The displayed FR/EN label comes from the recognised words.
+- Vocabulary (`heusk/data/vocab_wow.json`, 25,153 terms): wago.tools tables `QuestV2CliTask`, `AreaTable`, `Map`, `ChrClasses`, `ChrSpecialization` (frFR + enUS) + hand-made slang, classes, specialisations; 50 hint words for Whisper; user words in `%APPDATA%\Heusk\vocabulary.txt`. Correction with rapidfuzz: multi-word spans at 86; a single word only into a long single-word term (8+ letters) at 92; command words are never corrected and never absorbed at the edge of a span ("guide" must never become "guilde").
+- Setup wizard: speech components download, microphone level check, 10 x 2.5 s "Hey Jarvis" recordings with quality checks (too quiet, clipped, too short or long), optional 20 s of speech, training, validation (≥ n-2 recognised), permission to keep the recordings (encrypted). Live test, false-activation counter (per hour of listening), reset calibration, delete recordings.
+
+### D. Understanding commands
+- Rules first (`heusk/brain/interpreter.py`), French/English/mixed, accents and any ordinal form. Intents: quest_search, web_search, open_link, open_site, read_screen, page_question, clear_session, cancel, help, remember, yes/no.
+- Lessons built into the rules: "trouve moins…" right after a search verb = "trouve-moi…"; "ouvrez" is an open verb; "lien" is often heard as "gain", "bien", "lin"; two commands in one sentence are split on et/puis/and/then before a command verb; video wording ("une vidéo pour/qui explique…") is removed from the search text (video is a flag).
+- Session context (RAM only): up to 3 structured tasks, 30 min timeout, follow-ups, a clarification question when two recent tasks could match (then 5 s of listening without the wake word). "Open link N" always uses the latest task that has numbered results; a failed quest search never becomes the current task.
+- Preferences: off by default, saved only after "retiens que…" + a spoken "oui", DPAPI-encrypted, editable in Settings.
+- Local AI (optional, off by default): llama.cpp `b13171` Windows CPU build (`llama-server`, 127.0.0.1, random port, 8 threads, `-ngl 0`, no console window, Windows job object so it dies with Heusk) + Qwen3.5-4B Q4_K_M + mmproj (unsloth), downloaded from Settings, kept loaded when enabled. Used only when the rules fail, with a JSON schema answer and `enable_thinking: false`. Its system prompt receives the user's own instructions (Settings), the 30 closest vocabulary terms, the last quest-tracker reading and the current task. A quest_search answer is rejected unless the user said "quête/quest". It keeps the user's words (no translation) for command understanding.
+- Search rewriting: a spoken search of 7+ words is rewritten by the local AI into English keywords (user prompt and example in Settings), keeping vocabulary names exactly; quest searches are never rewritten.
+
+### E. Carrying out commands
+- Google: QtWebEngine pane inside the Heusk window (the window widens to about 1000 px; "Close results" shrinks it). Off-the-record profile, memory cache, no persistent cookies; Chromium flags `--disable-gpu --disable-gpu-compositing --disable-background-networking --disable-component-update --disable-sync --no-pings` set before QApplication; `QtWebEngineWidgets` imported before QApplication. The pane only accepts the query string. URL `google.com/search?q=…&hl=fr&pws=0`. Consent prompt answered "Tout refuser"/"Reject all". Every search ends with "wow forever".
+- Result numbering script (Google's layout changes often; all of these were needed with the real page in December 2026):
+  - result titles are `h3` or `[role=heading][aria-level=3]`; a heading with no link of its own is not a result (AI overview);
+  - the website link may be anywhere in the result block (Google wraps titles in its own links): search the whole block;
+  - Google redirect links `/url`, `/goto`, `/aclk`…: take the real address from any parameter; if hidden, keep the redirect and resolve it from Heusk without cookies (no-follow request, read `Location` or the meta/script redirect) before Firefox opens the real site;
+  - skip only clearly identified blocks: ads (`#tads`, `[data-text-ad]`, aria "Sponsorisé/Annonce"), video carousels, "People also ask", AI overview, and sections whose title is "Vidéos", "Vidéos courtes", "Autres questions posées", "Images", "Actualités" (and English); never skip broad layout classes;
+  - number again after 1 s and 3 s; badges are 22 px amber circles that never stretch; if nothing is numbered, log counts and link kinds (never the query).
+- Navigation routing in the pane (every main-frame navigation, not only clicks): websites and Google redirects → Firefox; Google sign-in/account pages → blocked; all other Google pages (results, tabs, `/sorry`, `/httpservice` checks, consent) stay. A navigation Heusk blocks must not count as a failed load and must never erase the numbered results.
+- Firefox: found via App Paths registry or the settings path; `firefox.exe -new-tab <url>` (http/https only; `javascript:`, `file:`, `data:` refused). By voice: `LockSetForegroundWindow` before, Firefox raised with `SWP_NOACTIVATE`, lock released after 1.5 s. By a mouse click on a result: `AllowSetForegroundWindow` then `SetForegroundWindow` (Firefox focused). The Firefox window is checked every 0.1 s and is never moved, resized or restored.
+- Quest tracker: rectangle drawn once (fractions of the primary monitor); capture of that rectangle only, RAM only; upscaled 2x; two image filters (brightest-channel contrast stretch, and plain) read with Windows OCR fr-FR (`winrt` packages, `DataWriter` → `SoftwareBitmap` BGRA8); the reading with the most quests wins.
+- Tracker parser rules learned from real OCR: level tags read as `[52)`, `(50)`, `(50+1`; icons read as `?`, `@`, `O`, `Q)`, `G)` (sometimes alone on a line); gold zone headers read with c for e ("Hautcs-tcrrcs Arathics") → left-aligned lines are headers, names corrected against the vocabulary at 75; objective lines start with "-" or contain a counter ("1/2") or "À rendre"; wrapped titles are joined; "(Élite)", "(Donjon)"… removed; "..." kept as part of the title (".." / "…" + 1-2 stray characters from the ∨ arrow normalised to "..."); "L'" added only when the vocabulary confirms it ("La", "Le", "Les", "Larion" stay); an unknown empty header cut off at the bottom is dropped. Query = title + " wow forever" (+ " video"). If the spoken zone is not found, the same command audio is re-transcribed with the tracker names as hints.
+- Screen: primary monitor only, RAM only; OCR by default; local AI description (PNG 1280 px, about 15 s) for "analyse" or when chosen in Settings; buffers released after use.
+
+## 29. Test results (all stages, 14-15 December 2026)
+
+Most important section for a restart: what was proven, where, and what is still unmeasured.
+
+### Automatic tests (GitHub Actions, Windows): 116 passing at 0.5.11
+| Area | What is proven |
+|---|---|
+| Settings, logs, updates | defaults and corrupt-file recovery; old settings files migrated (window stays open); sensitive log lines dropped; newest valid release chosen; tampered or wrongly signed update refused; update switch, failed package and rollback after 3 failed starts; DPAPI round trip |
+| Noise suppression | RNNoise and DeepFilterNet load and reduce noise |
+| VAD | end of a spoken command detected; silence after the wake word = "timeout", never a command; wake-word tail skipped, one-breath command kept |
+| Wake word | training on 10 synthetic "Hey Jarvis" voices: ≥ 8/10 detected, 0 false on normal speech; detector fed during recording |
+| Whisper | full pipeline on CPU (tiny model) transcribes an English sentence; invented-phrase filter; FR/EN label |
+| Vocabulary | "fosse oyeuse" → "Fossoyeuse"; "guide" stays "guide"; relevant terms for the local AI |
+| Interpreter | 69+ French/English/mixed phrases including the real mishearings ("trouve moins…", "Ouvrez le deuxième gain"), compound commands |
+| Context | all section 10G checks; open link uses the task with results; failed quest task dropped; search gets only the query; preferences separate and confirmed; every search ends with "wow forever" |
+| Local AI | real llama.cpp b13171 + tiny model: schema-valid command with instructions/context; rewrite returns keywords |
+| Google pane | numbering on a Google-like page (ads, video carousels, titled "Vidéos" section, AI overview, People also ask, duplicates skipped; Google-wrapped titles and `/goto` links kept); navigation routing; redirect resolved without cookies |
+| Firefox | only http/https opened |
+| Quest tracker | the user's two reference captures read with real French Windows OCR: capture 1 → ≥ 6 quests, quest 2 = "Un échantillon de Limon…"; capture 2 (Un'Goro) → ≥ 8 quests including the green "La nourriture de Lar'korwi" and red "... et un échantillon de Limon", no wrong "L'"; synthetic OCR-mistake cases |
+
+### Tests on the user's PC (Windows 11, Ryzen 9 9950X3D, RTX 3060 Ti, HyperX QuadCast)
+| Test | Result |
+|---|---|
+| Stage 1: pretrained wake word on "ey Jarvis" | weak: 3/10 at 0.5, 8/10 at 0.2 → Mode B chosen |
+| Stage 1: Mode B filter | 22/22 detections, filter scores 0.69-0.96 |
+| Stage 1: Whisper large-v3-turbo | GPU 0.37-0.55 s per 4 s command, +917 MB VRAM; CPU 4.8 s |
+| Stage 1: local AI | Qwen3.5-4B Q4_K_M: load 2.6 s, 5.4-6 GB RAM at 16k context, 1280 px screenshot 15.1 s, about 20 tokens/s |
+| Focus test tool (Stage 2) | PASSED: Heusk never took keyboard focus |
+| Automatic updates | every release from 0.3.0 to 0.5.11 installed itself |
+| Wake word in real use (0.3.3+) | activates on the first try; filter scores 0.59-0.92 (threshold 0.50) |
+| Speech | French commands transcribed correctly; occasional mishearings (e.g. "paladin" heard as "pas le d'un") are corrected with "Edit & run again" |
+| CPU pinning | confirmed: affinity mask 0xffff0000 (logical CPUs 16-31) |
+| Local AI in real use | ready in 2.6-3.1 s; fallback answer about 4 s; free French phrasing understood |
+| Quest tracker (0.5.3) | all 9 visible quests and the zone names read correctly |
+| Google pane | WoW kept keyboard focus when results appeared; numbered results; links open in Firefox by voice and by click |
+| User verdict at 0.5.11 | "happy with current results" |
+
+### Not measured yet (Stage 6, during normal use only, never a dedicated test session)
+- False activations per hour (counter in Settings > Wake word).
+- Frame hitches in WoW caused by Whisper on the GPU; VRAM use while gaming.
+- Focus when Firefox opens a link by voice with WoW in the foreground (confirmed for the Google pane, to confirm for Firefox).
+- CPU/RAM/GPU use of Heusk at idle and during commands while gaming.
