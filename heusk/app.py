@@ -98,6 +98,12 @@ class HeuskApp(QObject):
         self.brain_done.connect(self._show_outcome)
         self._lang = "fr"
         self.runner = ActionRunner(self)
+        from .core.perf import INTERVAL, PerfMonitor
+        self.perf = PerfMonitor()
+        self.perf.sample()  # baseline; then one line of numbers every 5 minutes
+        self.perf_timer = QTimer(interval=INTERVAL * 1000)
+        self.perf_timer.timeout.connect(self.perf.sample)
+        self.perf_timer.start()
         self.brain.context_provider = self._llm_context
         self.window.pane_factory = self._make_google_pane
         self.window.wide_width = self.settings.get("general", "wide_width")
@@ -315,7 +321,8 @@ class HeuskApp(QObject):
         screens = [f"{s.name()} {s.geometry().width()}x{s.geometry().height()}"
                    + (" (primary)" if s is QGuiApplication.primaryScreen() else "") for s in QGuiApplication.screens()]
         dest = Path(os.environ.get("USERPROFILE", Path.home())) / "Desktop"
-        out = debug_report.export(self.settings, screens, dest if dest.exists() else paths.local_dir())
+        out = debug_report.export(self.settings, screens, dest if dest.exists() else paths.local_dir(),
+                                  {"performance": self.perf.summary()})
         log.info("debug report exported")
         return str(out)
 

@@ -211,4 +211,16 @@ def build_extras(app) -> dict:
         v.addLayout(row(btn("Select quest tracker area", select), btn("Test reading", test)))
         v.addWidget(info)
 
-    return {"Search & Firefox": search, "Wake word": wake, "Speech & vocabulary": speech, "Local AI": local_ai, "Privacy & context": privacy}
+    def diagnostics(v, dlg):
+        s = app.perf.summary()
+        if not s.get("samples"):
+            text = "Performance: first figures in 5 minutes (one line of numbers every 5 minutes, nothing else)."
+        else:
+            g = s["with_wow"]
+            text = (f"Performance over {s['samples']} samples (5 min each): Heusk CPU {s['cpu_pct_machine_avg']} % of the "
+                    f"machine on average (max {s['cpu_pct_machine_max']} %), RAM {s['ram_mb_avg']} MB, GPU memory used "
+                    f"{s['vram_used_mb_avg']} MB. With WoW running ({g['samples']} samples): Heusk CPU "
+                    f"{g['cpu_pct_machine_avg']} %, GPU load {g['gpu_load_pct_avg']} %.")
+        v.addWidget(QLabel(text, objectName="Hint", wordWrap=True))
+
+    return {"Logs & diagnostics": diagnostics, "Search & Firefox": search, "Wake word": wake, "Speech & vocabulary": speech, "Local AI": local_ai, "Privacy & context": privacy}

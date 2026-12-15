@@ -248,7 +248,10 @@ class VoiceEngine(QObject):
             try:
                 if self.whisper.model is None:
                     self.whisper.load(self.settings.get("speech", "device"))
+                t0 = time.monotonic()
                 text, lang = self.whisper.transcribe(audio, hot)
+                log.info("transcription %.2f s for %.1f s of audio (%s)", time.monotonic() - t0, len(audio) / 16000,
+                         self.whisper.device)
                 if not self.settings.get("speech", "keep_loaded"):
                     self.whisper.unload()
                 self._transcribed.emit(text, lang, "")

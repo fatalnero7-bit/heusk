@@ -143,8 +143,9 @@ class LocalLLM:
         flags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW: no console, ever
         self.proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags)
         if sys.platform == "win32":
-            from ..core import winutil
+            from ..core import perf, winutil
             winutil.bind_to_heusk(self.proc)
+            log.info("local AI process affinity mask %#x (expected 0xffff0000)", perf.process_affinity(self.proc._handle))
         t0 = time.time()
         while time.time() - t0 < 120 and self.proc.poll() is None:
             try:

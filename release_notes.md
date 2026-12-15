@@ -1,1 +1,1 @@
-Heusk 0.5.11: local AI — your own instructions (Settings > Local AI), WoW context with each command (closest wago.tools names, quest tracker), long searches rewritten into English keywords.
+Heusk 0.6.0: performance monitor (Settings > Logs & diagnostics), network isolation and data checks, local AI CPU pinning logged.

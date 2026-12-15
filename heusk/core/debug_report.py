@@ -9,7 +9,7 @@ from . import logging_setup, paths, winutil
 from ..version import __version__
 
 
-def export(settings, screens: list[str], dest_dir: Path) -> Path:
+def export(settings, screens: list[str], dest_dir: Path, extra: dict | None = None) -> Path:
     dest_dir.mkdir(parents=True, exist_ok=True)
     out = dest_dir / time.strftime("Heusk-debug-report-%Y%m%d-%H%M%S.zip")
     summary = {
@@ -18,6 +18,7 @@ def export(settings, screens: list[str], dest_dir: Path) -> Path:
         "hardware": winutil.hardware_summary(),
         "screens": screens,
         "settings": settings.reportable(),
+        **(extra or {}),
     }
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("summary.json", json.dumps(summary, indent=2))
